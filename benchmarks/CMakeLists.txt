@@ -5,7 +5,7 @@
 #   run_benchmarks           every benchmark
 #   run_benchmark_<name>     one benchmark, e.g. run_benchmark_channels
 #
-# Prefer the run_benchmarks.sh / run_benchmarks.bat scripts at the repository
+# Prefer the run_benchmarks.sh / run_benchmarks.ps1 scripts at the repository
 # root: they build in Release and run the selected benchmarks (they never
 # commit or push).
 # -----------------------------------------------------------------------------

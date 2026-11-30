@@ -72,7 +72,7 @@
     },
     {
       "name": "windows-benchmark",
-      "displayName": "Windows x64 - Benchmarks (Release, used by run_benchmarks.bat)",
+      "displayName": "Windows x64 - Benchmarks (Release, used by run_benchmarks.ps1)",
       "description": "Benchmarks only, Visual Studio 2026 generator (works without a Developer prompt)",
       "inherits": "base",
       "generator": "Visual Studio 18 2026",

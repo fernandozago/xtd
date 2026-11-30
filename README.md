@@ -153,8 +153,8 @@ The `run_benchmarks` scripts build in Release and run the selected benchmarks, w
 ```
 
 ```powershell
-run_benchmarks.bat --all                        # Windows (uses the CMake bundled with Visual Studio 2026)
-run_benchmarks.bat --lib=channels
+.\run_benchmarks.ps1 --all                      # Windows (uses the CMake bundled with Visual Studio 2026)
+.\run_benchmarks.ps1 --lib=channels
 ```
 
 Available benchmarks: `channels`, `concurrent_cache`, `memory_pools`, `pipelines`.
@@ -275,7 +275,7 @@ Suggested next step: publish a compiler support matrix from the CI results.
 * [x] GitHub Actions workflow.
 * [x] CMake build with presets (Windows/MSVC, Linux/GCC and Clang).
 * [x] CMake interface target (`xtd::xtd`) and package installation (`find_package(xtd)`).
-* [x] Visual Studio solution generator (`generate-vs2026.bat`).
+* [x] Visual Studio solution generator (`generate-vs2026.ps1`).
 * [x] Windows and Linux CI matrix.
 * [ ] Add a Conan package.
 * [ ] Add a vcpkg port.

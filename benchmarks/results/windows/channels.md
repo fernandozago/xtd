@@ -6,14 +6,14 @@ Machine Spec:
 
 |             ns/item |              item/s |    err% |     total | xtd::channel throughput
 |--------------------:|--------------------:|--------:|----------:|:------------------------
-|               40.75 |       24,541,246.29 |    1.4% |     13.49 | `single-thread / bounded_channel`
-|               39.82 |       25,110,606.86 |    0.8% |     13.53 | `single-thread / unbounded_channel`
-|              122.42 |        8,168,513.81 |    1.5% |     13.84 | `multi-thread / bounded_channel`
-|              122.44 |        8,167,539.35 |    2.7% |     13.46 | `multi-thread / unbounded_channel`
+|               39.21 |       25,505,080.78 |    0.7% |     13.63 | `single-thread / bounded_channel`
+|               39.08 |       25,588,432.95 |    0.5% |     13.59 | `single-thread / unbounded_channel`
+|              135.00 |        7,407,605.21 |    2.8% |     13.89 | `multi-thread / bounded_channel`
+|              115.90 |        8,628,378.74 |    0.9% |     13.73 | `multi-thread / unbounded_channel`
 
 | Total Items Enqueued | xtd::channel throughput
 |---------------------:|:-----------------------
-|          324,828,331 | `single-thread / bounded_channel`
-|          335,964,556 | `single-thread / unbounded_channel`
-|          113,489,527 | `multi-thread / bounded_channel`
-|          110,869,205 | `multi-thread / unbounded_channel`
+|          348,460,700 | `single-thread / bounded_channel`
+|          348,706,317 | `single-thread / unbounded_channel`
+|          103,827,692 | `multi-thread / bounded_channel`
+|          119,759,354 | `multi-thread / unbounded_channel`
