@@ -1,8 +1,8 @@
-#ifndef XTD_CHANNEL_H
-#define XTD_CHANNEL_H
+#ifndef XTD_CHANNELS_H
+#define XTD_CHANNELS_H
 
 // =============================================================================
-// xtd/channel.h - thread-safe, message-oriented producer/consumer channels
+// xtd/channels.h - thread-safe, message-oriented producer/consumer channels
 //
 //   xtd::channel<T>         bounded or unbounded MPMC queue
 //   xtd::channel_writer<T>  push / emplace / try_push / complete
@@ -391,4 +391,4 @@ namespace xtd
     };
 }
 
-#endif // XTD_CHANNEL_H
+#endif // XTD_CHANNELS_H

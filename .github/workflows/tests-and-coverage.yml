@@ -192,17 +192,15 @@ jobs:
           g++ --version
           cmake --version
 
-      - name: Configure (release, benchmarks only)
+      - name: Configure (benchmarks, Release)
         run: >-
-          cmake --preset linux-gcc-release
-          -DXTD_BUILD_TESTS=OFF
-          -DXTD_BUILD_SAMPLES=OFF
+          cmake --preset linux-benchmark
 
       - name: Run benchmark suite
         env:
           LANG: en_US.UTF-8
           LC_ALL: en_US.UTF-8
-        run: cmake --build --preset linux-gcc-release --parallel 4 --target run_benchmarks
+        run: cmake --build --preset linux-benchmark --parallel 4 && cmake --build --preset linux-benchmark --target run_benchmarks
 
   publish-tests:
     name: Publish Test Results

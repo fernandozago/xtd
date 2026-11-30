@@ -44,10 +44,10 @@ endif()
 # -----------------------------------------------------------------------------
 find_package(Threads REQUIRED)
 
-# One self-contained header per component; consumers write #include <xtd/channel.h>.
+# One self-contained header per component; consumers write #include <xtd/channels.h>.
 set(XTD_PUBLIC_HEADERS
     include/xtd/platform.h            # OS abstraction (Win32 / POSIX)
-    include/xtd/channel.h
+    include/xtd/channels.h
     include/xtd/concurrent_cache.h
     include/xtd/pipelines.h
     include/xtd/logging.h             # logger + console, file and OpenTelemetry sinks

@@ -54,7 +54,7 @@ namespace xtd {
 ### Header
 
 ```cpp
-#include <xtd/channel.h>
+#include <xtd/channels.h>
 ```
 
 The cancellation overloads use the standard C++20 stop-token types:
@@ -741,7 +741,7 @@ Treat the value as monitoring information only.
 ### Bounded producer and consumer
 
 ```cpp
-#include <xtd/channel.h>
+#include <xtd/channels.h>
 
 #include <thread>
 
@@ -774,7 +774,7 @@ int main()
 ### Cancellable bounded producer
 
 ```cpp
-#include <xtd/channel.h>
+#include <xtd/channels.h>
 
 #include <stop_token>
 #include <thread>
@@ -828,4 +828,4 @@ consumer.join();
 ## See also
 
 - [`tests/channels.cpp`](../tests/channels.cpp)
-- [`include/xtd/channel.h`](../include/xtd/channel.h)
+- [`include/xtd/channels.h`](../include/xtd/channels.h)

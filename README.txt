@@ -47,7 +47,7 @@
                         Adicione "include" ao include path.
      platform.h         Camada de portabilidade (POSIX / Win32): arquivos,
                         sockets, hora, processo, console, threads.
-     channel.h          channel<T>, channel_reader, channel_writer
+     channels.h         channel<T>, channel_reader, channel_writer
      concurrent_cache.h concurrent_cache<K, V>
      pipelines.h        pipeline, pipe_reader/writer, segmented_byte_view,
                         alocadores, pipe_utils (arquivos e qualquer fonte de
@@ -61,15 +61,18 @@
    cmake/               Módulos CMake do projeto
    CMakeLists.txt       Build principal
    CMakePresets.json    Configurações prontas para cada plataforma/compilador
+   generate-vs2026.bat  Gera a solução do Visual Studio 2026 (Windows)
+   run_benchmarks.sh    Executa e publica os benchmarks (Linux)
+   run_benchmarks.bat   Executa e publica os benchmarks (Windows)
 
  Dependências entre os headers:
-   channel.h, concurrent_cache.h,
+   channels.h, concurrent_cache.h,
    pipelines.h                    -> apenas a biblioteca padrão
-   logging.h                    -> channel.h, platform.h
+   logging.h                    -> channels.h, platform.h
                                      (+ libcurl, só com XTD_OTEL_TRANSPORT_CURL)
 
  Uso:
-   #include <xtd/channel.h>
+   #include <xtd/channels.h>
    #include <xtd/logging.h>       // logger + todos os sinks, inclusive otel_sink
 
  Solução do Visual Studio:
@@ -78,7 +81,7 @@
    tests/               xtd_test_*  e  xtd_header_check (cada header compila
                         sozinho)                                  -> usam xtd
    samples/             xtd_sample_*                              -> usam xtd
-   benchmarks/          xtd_bench_*, run_benchmarks               -> usam xtd
+   benchmarks/          xtd_bench_*, run_benchmarks, run_benchmark_<nome> -> usam xtd
 
  Todos os binários são gerados em:  build/<preset>/bin/
    xtd_test_<nome>      testes          (ex.: xtd_test_pipelines)
@@ -270,9 +273,34 @@
    Detalhes: samples/chat.md
 
  5.3 Benchmarks
-   Compile em Release e execute todos (atualiza benchmarks/results/*.md):
-       cmake --build --preset <preset-release> --target run_benchmarks
-   Ou execute um único: build/<preset>/bin/xtd_bench_channels
+   Use os scripts da raiz do projeto. Eles compilam em Release, executam os
+   benchmarks escolhidos e fazem commit + push dos resultados:
+
+     Linux:
+       ./run_benchmarks.sh --all                      todos
+       ./run_benchmarks.sh --lib=channels             um só
+       ./run_benchmarks.sh --lib=channels,pipelines   vários
+
+     Windows (usa o CMake do Visual Studio 2026; não precisa de prompt especial):
+       run_benchmarks.bat --all
+       run_benchmarks.bat --lib=channels
+
+   Benchmarks disponíveis: channels, concurrent_cache, memory_pools, pipelines.
+
+   Opção --no-push: faz o commit, mas não envia (rode "git push" depois).
+
+   Os resultados ficam separados por sistema:
+       benchmarks/results/linux/<nome>.md
+       benchmarks/results/windows/<nome>.md
+
+   Os scripts recusam rodar se houver outras alterações não commitadas no
+   repositório (assim só os resultados entram no commit). Eles usam os presets
+   "linux-benchmark" e "windows-benchmark", em pastas build/ próprias, sem
+   interferir nos seus outros builds.
+
+   Sem commit (só para testar), pela linha de comando:
+       cmake --preset linux-benchmark
+       cmake --build --preset linux-benchmark --target run_benchmark_channels
 
 
 -------------------------------------------------------------------------------
@@ -326,7 +354,7 @@
 
  7.4 Copiando os headers
    Por ser header-only, também basta copiar a pasta include/xtd para o seu
-   projeto. channel.h, concurrent_cache.h e pipelines.h funcionam sozinhos;
+   projeto. channels.h, concurrent_cache.h e pipelines.h funcionam sozinhos;
    os demais precisam dos headers listados na seção 2 (Dependências).
 
 

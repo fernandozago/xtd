@@ -19,11 +19,11 @@
 // when it is installed). OTEL_NATIVE_REQUEST is a legacy alias for the native transport.
 // OTEL_DEBUG_TRANSPORT prints every OTEL request/response to stdout.
 //
-// Dependencies: C++23 standard library, xtd/channel.h, xtd/platform.h,
+// Dependencies: C++23 standard library, xtd/channels.h, xtd/platform.h,
 //               libcurl only with XTD_OTEL_TRANSPORT_CURL.
 // =============================================================================
 
-#include "channel.h"
+#include "channels.h"
 #include "platform.h"
 
 // -----------------------------------------------------------------------------

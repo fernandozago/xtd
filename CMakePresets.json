@@ -70,7 +70,33 @@
       "architecture": { "value": "x64", "strategy": "set" },
       "condition": { "type": "equals", "lhs": "${hostSystemName}", "rhs": "Windows" }
     },
+    {
+      "name": "windows-benchmark",
+      "displayName": "Windows x64 - Benchmarks (Release, used by run_benchmarks.bat)",
+      "description": "Benchmarks only, Visual Studio 2026 generator (works without a Developer prompt)",
+      "inherits": "base",
+      "generator": "Visual Studio 18 2026",
+      "architecture": { "value": "x64", "strategy": "set" },
+      "cacheVariables": {
+        "XTD_BUILD_TESTS": "OFF",
+        "XTD_BUILD_SAMPLES": "OFF",
+        "XTD_BUILD_BENCHMARKS": "ON"
+      },
+      "condition": { "type": "equals", "lhs": "${hostSystemName}", "rhs": "Windows" }
+    },
 
+    {
+      "name": "linux-benchmark",
+      "displayName": "Linux - GCC - Benchmarks (Release, used by run_benchmarks.sh)",
+      "inherits": "linux-base",
+      "cacheVariables": {
+        "CMAKE_CXX_COMPILER": "g++",
+        "CMAKE_BUILD_TYPE": "Release",
+        "XTD_BUILD_TESTS": "OFF",
+        "XTD_BUILD_SAMPLES": "OFF",
+        "XTD_BUILD_BENCHMARKS": "ON"
+      }
+    },
     {
       "name": "linux-gcc-debug",
       "displayName": "Linux - GCC - Debug",
@@ -120,7 +146,9 @@
     { "name": "linux-gcc-release",    "configurePreset": "linux-gcc-release" },
     { "name": "linux-clang-debug",    "configurePreset": "linux-clang-debug" },
     { "name": "linux-clang-release",  "configurePreset": "linux-clang-release" },
-    { "name": "linux-gcc-coverage",   "configurePreset": "linux-gcc-coverage" }
+    { "name": "linux-gcc-coverage",   "configurePreset": "linux-gcc-coverage" },
+    { "name": "windows-benchmark",    "configurePreset": "windows-benchmark", "configuration": "Release" },
+    { "name": "linux-benchmark",      "configurePreset": "linux-benchmark" }
   ],
 
   "testPresets": [

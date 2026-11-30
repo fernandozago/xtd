@@ -89,7 +89,7 @@ cmake --build --preset linux-gcc-release
 ctest --preset linux-gcc-release
 ```
 
-The library is header-only. With CMake, link the `xtd::xtd` target; otherwise add `include` to the include path and write `#include <xtd/channel.h>`:
+The library is header-only. With CMake, link the `xtd::xtd` target; otherwise add `include` to the include path and write `#include <xtd/channels.h>`:
 
 ```bash
 g++ -std=c++23 -pthread -I./include app.cpp -o app
@@ -127,7 +127,7 @@ The channel benchmark covers:
 * Multi-thread unbounded channel with background consumers.
 
 Source: [benchmarks/channels.cpp](benchmarks/channels.cpp)  
-Current recorded output: [benchmarks/results/channels.md](benchmarks/results/channels.md)
+Current recorded output: [benchmarks/results/linux/channels.md](benchmarks/results/linux/channels.md)
 
 ### Pipeline Benchmark
 
@@ -141,14 +141,24 @@ The pipeline benchmark transfers data between a writer and a background reader u
 * 32 KiB
 
 Source: [benchmarks/pipelines.cpp](benchmarks/pipelines.cpp)  
-Current recorded output: [benchmarks/results/pipelines.md](benchmarks/results/pipelines.md)
+Current recorded output: [benchmarks/results/linux/pipelines.md](benchmarks/results/linux/pipelines.md)
 
-Run all benchmarks (Release build) and refresh `benchmarks/results/*.md` with:
+Results are stored per platform in `benchmarks/results/linux/` and `benchmarks/results/windows/`.
+The `run_benchmarks` scripts build in Release, run the selected benchmarks, then commit and push the new results:
 
 ```bash
-cmake --preset linux-gcc-release
-cmake --build --preset linux-gcc-release -j "$(nproc)" --target run_benchmarks
+./run_benchmarks.sh --all                       # Linux: every benchmark
+./run_benchmarks.sh --lib=channels              # Linux: one benchmark
+./run_benchmarks.sh --lib=channels,pipelines    # Linux: several benchmarks
 ```
+
+```powershell
+run_benchmarks.bat --all                        # Windows (uses the CMake bundled with Visual Studio 2026)
+run_benchmarks.bat --lib=channels
+```
+
+Add `--no-push` to commit without pushing. The scripts refuse to run when the working tree has other uncommitted changes, so only benchmark results are committed.
+Available benchmarks: `channels`, `concurrent_cache`, `memory_pools`, `pipelines`.
 
 Benchmark results are machine- and configuration-dependent. Review the machine specification and stability warnings included in each output file before comparing results.
 
