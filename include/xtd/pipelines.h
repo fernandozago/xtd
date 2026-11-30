@@ -945,7 +945,7 @@ private:
 
     std::vector<void*> m_available_buffers;
 
-    const std::size_t m_buffer_size;
+    [[maybe_unused]] const std::size_t m_buffer_size;      // only read by assert() (Debug)
     const std::size_t m_max_pool_size;
 
     #ifdef PRINT_STATS
@@ -1089,7 +1089,7 @@ private:
     static constexpr std::size_t buffer_alignment = alignof(std::byte);
 
     const std::size_t m_segment_size;
-    const std::size_t m_max_pool_size;
+    [[maybe_unused]] const std::size_t m_max_pool_size;    // only read by assert() and PRINT_STATS
     const std::size_t m_total_size;
 
     std::byte* const m_storage;

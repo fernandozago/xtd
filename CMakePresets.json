@@ -30,6 +30,7 @@
       "name": "linux-base",
       "hidden": true,
       "inherits": "base",
+      "generator": "Unix Makefiles",
       "condition": { "type": "equals", "lhs": "${hostSystemName}", "rhs": "Linux" },
       "vendor": {
         "microsoft.com/VisualStudioSettings/CMake/1.0": { "hostOS": [ "Linux" ] },

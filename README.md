@@ -78,7 +78,7 @@ If this project interests you, feel free to fork it, experiment, and submit a pu
 ## Requirements
 
 * A C++23 compiler: MSVC 19.40+ (Visual Studio 2022 17.10+ / 2026), GCC 14+ or Clang 18+.
-* CMake 3.25+ (Ninja recommended).
+* CMake 3.25+ (Linux: GNU Make; Windows: Visual Studio, which ships CMake and Ninja).
 * Supported platforms: **Windows** (Visual Studio / MSVC) and **Linux** (GCC / Clang).
 
 Step-by-step build instructions for every platform are in [README.txt](README.txt).

@@ -25,7 +25,8 @@
 
  Todos os sistemas
    - CMake 3.25 ou superior
-   - Ninja (recomendado; o Visual Studio já traz CMake e Ninja embutidos)
+   - Linux: GNU Make (pacote build-essential)
+   - Windows: nada extra; o Visual Studio já traz CMake e Ninja embutidos
    - Compilador com suporte a C++23, incluindo <print>, <format> e std::jthread:
        * MSVC 19.40+          (Visual Studio 2022 17.10+ ou Visual Studio 2026)
        * GCC 14+              (GCC 15 é o usado no CI)
@@ -178,15 +179,14 @@
 
    Ubuntu 24.04+ / Debian 13+:
        sudo apt update
-       sudo apt install -y build-essential g++-14 cmake ninja-build \
-                           libcurl4-openssl-dev
+       sudo apt install -y build-essential g++-14 cmake libcurl4-openssl-dev
        # Se o g++ padrão for anterior ao 14, use g++-14 (veja 4.3).
 
    Fedora 40+:
-       sudo dnf install -y gcc-c++ cmake ninja-build libcurl-devel
+       sudo dnf install -y gcc-c++ make cmake libcurl-devel
 
    Arch Linux:
-       sudo pacman -S --needed base-devel cmake ninja curl
+       sudo pacman -S --needed base-devel cmake curl
 
    Clang (opcional):
        sudo apt install -y clang-18      # ou o pacote equivalente da distro
@@ -196,11 +196,18 @@
        cmake --version      (3.25 ou superior)
 
  4.2 Compilar e testar (GCC)
+   Os presets Linux usam o gerador "Unix Makefiles" (GNU Make).
    Na pasta do projeto:
 
        cmake --preset linux-gcc-release
-       cmake --build --preset linux-gcc-release
+       cmake --build --preset linux-gcc-release -j "$(nproc)"
        ctest --preset linux-gcc-release
+
+   O "-j" compila em paralelo (com Make o padrão é um arquivo por vez).
+   Também é possível usar make direto na pasta gerada:
+
+       make -C build/linux-gcc-release -j "$(nproc)"
+       make -C build/linux-gcc-release xtd_sample_chat      # um projeto só
 
    Presets disponíveis:
        linux-gcc-debug      linux-gcc-release
@@ -218,9 +225,9 @@
    Obs.: ao trocar de compilador em um preset já configurado, apague antes a
    pasta build/<preset> (o CMake não permite trocar o compilador em cache).
 
- 4.4 Sem presets (qualquer gerador, ex.: Unix Makefiles)
-       cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
-       cmake --build build
+ 4.4 Sem presets
+       cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+       cmake --build build -j "$(nproc)"
        ctest --test-dir build --output-on-failure
 
  4.5 Visual Studio no Windows compilando para Linux (opcional)
@@ -356,9 +363,10 @@
  "No CMAKE_CXX_COMPILER could be found" / "cl.exe não encontrado" (Windows)
    -> Use o "Developer PowerShell for VS" ou abra pela opção 3.2/3.3.
 
- "Ninja not found"
-   -> Linux: instale ninja-build. Windows: use o Developer PowerShell (o Ninja
-      do Visual Studio entra no PATH) ou o preset windows-vs2026 / vs2022.
+ "Ninja not found" (Windows, presets windows-msvc-*)
+   -> Use o Developer PowerShell (o Ninja do Visual Studio entra no PATH),
+      generate-vs2026.bat ou o preset windows-vs2026 / vs2022.
+      No Linux o Ninja não é usado.
 
  "fatal error: print: No such file or directory" (Linux)
    -> Seu GCC é anterior ao 14. Instale g++-14 e use
