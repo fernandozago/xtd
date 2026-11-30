@@ -10,6 +10,8 @@
 # commit or push).
 # -----------------------------------------------------------------------------
 
+include(XtdSourceHeaders)
+
 file(GLOB XTD_BENCHMARK_SOURCES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/*.cpp")
 
 # Results are kept per platform, so Windows and Linux runs never overwrite each other.
@@ -23,7 +25,9 @@ foreach(source IN LISTS XTD_BENCHMARK_SOURCES)
     get_filename_component(name "${source}" NAME_WE)
     set(target "xtd_bench_${name}")
 
-    add_executable(${target} "${source}")
+    xtd_collect_local_headers(bench_headers "${source}")
+    add_executable(${target} "${source}" ${bench_headers})
+    source_group(TREE "${CMAKE_CURRENT_SOURCE_DIR}" FILES "${source}" ${bench_headers})
     target_include_directories(${target} PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
 
     xtd_configure_executable(${target})

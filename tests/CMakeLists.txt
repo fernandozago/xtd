@@ -9,6 +9,8 @@ if(MSVC)
     target_compile_options(xtd_catch2 PRIVATE /bigobj /utf-8)
 endif()
 
+include(XtdSourceHeaders)
+
 set(XTD_TEST_RESULTS_DIR "${PROJECT_BINARY_DIR}/test-results")
 file(MAKE_DIRECTORY "${XTD_TEST_RESULTS_DIR}")
 
@@ -19,7 +21,11 @@ foreach(source IN LISTS XTD_TEST_SOURCES)
     get_filename_component(name "${source}" NAME_WE)
     set(target "xtd_test_${name}")
 
-    add_executable(${target} "${source}")
+    # Headers only #included by the .cpp are listed as sources so IDEs show them.
+    xtd_collect_local_headers(test_headers "${source}" EXCLUDE "/third_party/catch2/")
+
+    add_executable(${target} "${source}" ${test_headers})
+    source_group(TREE "${CMAKE_CURRENT_SOURCE_DIR}" FILES "${source}" ${test_headers})
     target_include_directories(${target} PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
     target_link_libraries(${target} PRIVATE xtd_catch2)
 
