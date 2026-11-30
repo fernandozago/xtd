@@ -61,3 +61,9 @@ add_library(xtd_header_check OBJECT ${header_check_sources})
 xtd_configure_executable(xtd_header_check)
 xtd_enable_warnings(xtd_header_check)
 set_target_properties(xtd_header_check PROPERTIES FOLDER "tests")
+
+# -----------------------------------------------------------------------------
+# Coverage report (XTD_ENABLE_COVERAGE=ON, GCC): `--target coverage`
+# -----------------------------------------------------------------------------
+include(XtdCoverage)
+xtd_add_coverage_target()

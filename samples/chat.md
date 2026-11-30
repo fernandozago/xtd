@@ -12,9 +12,6 @@ build/linux-gcc-release/bin/xtd_sample_chat
 
 # Uses port 8080 (Windows: build\windows-msvc-release\bin\xtd_sample_chat.exe 8080)
 build/linux-gcc-release/bin/xtd_sample_chat 8080
-
-# Legacy Makefile (Linux only)
-make run FILE=samples/chat.cpp ARGS="8080"
 ```
 
 Press **Enter** in the server terminal to stop it.

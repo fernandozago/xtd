@@ -95,34 +95,38 @@ jobs:
           apt-get update
 
           apt-get install -y --no-install-recommends \
+            cmake \
             lcov \
-            make
+            libcurl4-openssl-dev
 
           rm -rf /var/lib/apt/lists/*
 
-      - name: Show compiler versions
+      - name: Show tool versions
         run: |
           g++ --version
           gcov --version
+          cmake --version
           lcov --version
           genhtml --version
-      
+
+      - name: Configure (coverage)
+        run: cmake --preset linux-gcc-coverage -DXTD_OTEL_DEBUG_TRANSPORT=ON
+
+      - name: Build
+        run: cmake --build --preset linux-gcc-coverage --parallel 4
+
       - name: Run tests and generate coverage
-        env:
-          CI: "true"
-        run: |
-          make -j coverages
-          make coverage
+        run: cmake --build --preset linux-gcc-coverage --target coverage
 
       - name: Verify test results
         if: always()
         run: |
-          test -s tests/test-results/channels.xml
-          test -s tests/test-results/pipelines.xml
+          test -s build/linux-gcc-coverage/test-results/channels.xml
+          test -s build/linux-gcc-coverage/test-results/pipelines.xml
 
           echo "Generated JUnit reports:"
 
-          find tests/test-results \
+          find build/linux-gcc-coverage/test-results \
             -maxdepth 1 \
             -type f \
             -name '*.xml' \
@@ -131,17 +135,17 @@ jobs:
       - name: Verify coverage report
         if: always()
         run: |
-          test -s tests/coverage/html/index.html
+          test -s build/linux-gcc-coverage/coverage/html/index.html
 
           echo "Generated coverage report:"
-          ls -lh tests/coverage/html/index.html
+          ls -lh build/linux-gcc-coverage/coverage/html/index.html
 
       - name: Upload test results
         if: always()
         uses: actions/upload-artifact@v7
         with:
           name: test-results
-          path: tests/test-results/*.xml
+          path: build/linux-gcc-coverage/test-results/*.xml
           if-no-files-found: error
           retention-days: 14
 
@@ -149,7 +153,7 @@ jobs:
         if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
         uses: actions/upload-pages-artifact@v5.0.0
         with:
-          path: tests/coverage/html
+          path: build/linux-gcc-coverage/coverage/html
 
   benchmarks:
     name: Benchmark Suite
@@ -174,6 +178,8 @@ jobs:
           apt-get update
 
           apt-get install -y --no-install-recommends \
+            cmake \
+            libcurl4-openssl-dev \
             locales
 
           rm -rf /var/lib/apt/lists/*
@@ -181,17 +187,22 @@ jobs:
           echo "en_US.UTF-8 UTF-8" >> /etc/locale.gen
           locale-gen en_US.UTF-8
 
-      - name: Show compiler version
+      - name: Show tool versions
         run: |
           g++ --version
+          cmake --version
+
+      - name: Configure (release, benchmarks only)
+        run: >-
+          cmake --preset linux-gcc-release
+          -DXTD_BUILD_TESTS=OFF
+          -DXTD_BUILD_SAMPLES=OFF
 
       - name: Run benchmark suite
         env:
           LANG: en_US.UTF-8
           LC_ALL: en_US.UTF-8
-        run: |
-          make -j benchmarks
-          make benchmark
+        run: cmake --build --preset linux-gcc-release --parallel 4 --target run_benchmarks
 
   publish-tests:
     name: Publish Test Results

@@ -3,7 +3,7 @@
 # -----------------------------------------------------------------------------
 include_guard(GLOBAL)
 
-# Strict warning set, mirroring the historical Makefile configuration.
+# Strict warning set applied to tests and the header self-containment check.
 function(xtd_enable_warnings target)
     if(MSVC)
         target_compile_options(${target} PRIVATE

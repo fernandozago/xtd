@@ -15,7 +15,7 @@
    5. Executando testes, samples e benchmarks
    6. Opções de build
    7. Usando a xtd em outro projeto
-   8. Makefile legado (Linux) e cobertura de código
+   8. Cobertura de código (Linux, GCC)
    9. Solução de problemas
 
 
@@ -61,7 +61,6 @@
    cmake/               Módulos CMake do projeto
    CMakeLists.txt       Build principal
    CMakePresets.json    Configurações prontas para cada plataforma/compilador
-   Makefile             Build legado para Linux (usado pela cobertura no CI)
 
  Dependências entre os headers:
    channel.h, concurrent_cache.h,
@@ -332,19 +331,21 @@
 
 
 -------------------------------------------------------------------------------
- 8. MAKEFILE LEGADO (LINUX) E COBERTURA DE CÓDIGO
+ 8. COBERTURA DE CÓDIGO (LINUX, GCC)
 -------------------------------------------------------------------------------
 
- O Makefile original continua funcionando no Linux e é usado pelo CI para gerar
- o relatório de cobertura (lcov/genhtml):
+ Requer lcov (Ubuntu/Debian: sudo apt install -y lcov). Na pasta do projeto:
 
-       make help
-       make -j tests && make test
-       make run FILE=samples/chat.cpp ARGS="8080"
-       make coverage            # requer lcov; relatório em tests/coverage/html
+       cmake --preset linux-gcc-coverage
+       cmake --build --preset linux-gcc-coverage -j "$(nproc)"
+       cmake --build --preset linux-gcc-coverage --target coverage
 
- Para novos desenvolvimentos prefira o CMake, que funciona em todas as
- plataformas.
+ O alvo "coverage" executa todos os testes e gera o relatório HTML da
+ biblioteca (include/xtd) em:
+
+       build/linux-gcc-coverage/coverage/html/index.html
+
+ O mesmo procedimento é usado pelo CI.
 
 
 -------------------------------------------------------------------------------

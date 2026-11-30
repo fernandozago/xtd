@@ -99,17 +99,18 @@ OS-specific code lives in [`include/xtd/platform.h`](include/xtd/platform.h) (fi
 
 ## Samples
 
+Every sample is built as `xtd_sample_<name>` into `build/<preset>/bin/` (Visual Studio solutions: `bin/Debug` or `bin/Release`).
+
 | Sample | Demonstrates | Run |
 |---|---|---|
-| [channel.cpp](samples/channel.cpp) | Bounded or unbounded channels, multiple writers and readers, `emplace`, completion, and backlog validation | `make run FILE=samples/channel.cpp ARGS="bounded"` |
-| [pipeline.cpp](samples/pipeline.cpp) | Concurrent byte production, newline-delimited parsing, segmented reads, and backpressure | `make run FILE=samples/pipeline.cpp` |
-| [stdin.cpp](samples/stdin.cpp) | Inter-thread console communication using a pipeline, with the main thread consuming data | `make run FILE=samples/stdin.cpp` |
-| [Simple Chat Server](samples/chat.md) | A terminal-based TCP chat server with multiple clients and `/name` support | `make run FILE=samples/chat.cpp` |
-
-Build every top-level sample with:
+| [channel.cpp](samples/channel.cpp) | Bounded or unbounded channels, multiple writers and readers, `emplace`, completion, and backlog validation | `xtd_sample_channel bounded` |
+| [pipeline.cpp](samples/pipeline.cpp) | Concurrent byte production, newline-delimited parsing, segmented reads, and backpressure | `xtd_sample_pipeline` |
+| [stdin.cpp](samples/stdin.cpp) | Inter-thread console communication using a pipeline, with the main thread consuming data | `xtd_sample_stdin` |
+| [Simple Chat Server](samples/chat.md) | A terminal-based TCP chat server with multiple clients and `/name` support | `xtd_sample_chat [port]` |
 
 ```bash
-make all
+cmake --build --preset linux-gcc-release -j "$(nproc)" --target xtd_sample_chat
+build/linux-gcc-release/bin/xtd_sample_chat 9090
 ```
 
 ## Benchmarks
@@ -142,10 +143,11 @@ The pipeline benchmark transfers data between a writer and a background reader u
 Source: [benchmarks/pipelines.cpp](benchmarks/pipelines.cpp)  
 Current recorded output: [benchmarks/results/pipelines.md](benchmarks/results/pipelines.md)
 
-Run all benchmarks with:
+Run all benchmarks (Release build) and refresh `benchmarks/results/*.md` with:
 
 ```bash
-make benchmark
+cmake --preset linux-gcc-release
+cmake --build --preset linux-gcc-release -j "$(nproc)" --target run_benchmarks
 ```
 
 Benchmark results are machine- and configuration-dependent. Review the machine specification and stability warnings included in each output file before comparing results.
@@ -154,15 +156,21 @@ Benchmark results are machine- and configuration-dependent. Review the machine s
 
 Channel, pipeline, and concurrent cache tests are available under [`tests`](tests).
 
-Run all tests with:
+Run all tests with CTest (JUnit reports are written to `build/<preset>/test-results/`):
 
 ```bash
-make test
+ctest --preset linux-gcc-release          # or windows-msvc-release, ...
 ```
 
-GitHub Actions currently builds and runs the tests and benchmarks with the container default `g++`:
+Generate an HTML coverage report (GCC + lcov) in `build/linux-gcc-coverage/coverage/html/`:
 
-* [Test workflow](.github/workflows/run_tests.yml)
+```bash
+cmake --preset linux-gcc-coverage
+cmake --build --preset linux-gcc-coverage -j "$(nproc)"
+cmake --build --preset linux-gcc-coverage --target coverage
+```
+
+The [GitHub Actions workflow](.github/workflows/tests-and-coverage.yml) builds and tests Windows (MSVC) and Linux (GCC 15) through the same CMake presets, and runs the coverage and benchmark suites. Automatic runs are currently disabled; it can be started manually.
 
 ## Project TODO
 
@@ -247,22 +255,21 @@ Suggested next step: run the existing tests under sanitizers before expanding th
 * [ ] Add Address Sanitizer CI.
 * [ ] Add Undefined Behavior Sanitizer CI.
 * [ ] Add static analysis.
-* [ ] Add coverage reports.
+* [x] Add coverage reports.
 * [ ] Add continuous benchmarking.
 * [ ] More...
 
 ### Tooling
 
-Suggested next step: add a minimal CMake interface target while keeping direct header inclusion supported.
+Suggested next step: publish a compiler support matrix from the CI results.
 
-* [x] Shared compiler flags file.
-* [x] Scripts for samples, tests, and benchmarks.
 * [x] GitHub Actions workflow.
-* [ ] Add CMake package installation.
-* [ ] Add a CMake interface target.
+* [x] CMake build with presets (Windows/MSVC, Linux/GCC and Clang).
+* [x] CMake interface target (`xtd::xtd`) and package installation (`find_package(xtd)`).
+* [x] Visual Studio solution generator (`generate-vs2026.bat`).
+* [x] Windows and Linux CI matrix.
 * [ ] Add a Conan package.
 * [ ] Add a vcpkg port.
-* [ ] Expand the CI compiler and operating-system matrix.
 * [ ] Publish a compiler support matrix.
 * [ ] Add release automation.
 * [ ] More...

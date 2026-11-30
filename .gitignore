@@ -1,12 +1,16 @@
-bin/
-docker_compose/data/
-coverage/
-test-results/
-
-# This file if used for local testing and should not be committed to the repository.
-samples/test.cpp
-# CMake / IDE build trees
+# Build trees (CMake presets write everything under build/<preset>/)
 build/
 out/
+
+# IDE state
 .vs/
 CMakeUserPresets.json
+
+# Local data of the docker_compose observability stacks
+docker_compose/data/
+
+# Local scratch file used for manual testing; never committed.
+samples/test.cpp
+
+# Outputs of the old Makefile build (removed); safe to delete if present.
+bin/
