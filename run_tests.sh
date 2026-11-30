@@ -6,12 +6,16 @@
 #    ./run_tests.sh                            run every test suite
 #    ./run_tests.sh --lib=channels             run one test suite
 #    ./run_tests.sh --lib=channels,pipelines   run several test suites
+#    ./run_tests.sh --release                  build and run in Release (default: Debug)
 #
 #  Options:
+#    --lib=<a,b>  run only the listed suites
+#    --release    use the Release build type (omit for Debug)
 #    --help       show this help
 #
 #  Steps:
-#    1. configures and builds the "linux-tests" preset (GCC, Debug)
+#    1. configures and builds the "linux-tests" preset (GCC, Debug) or
+#       "linux-tests-release" (GCC, Release) with --release
 #    2. runs the selected suites with CTest
 #    3. JUnit reports go to build/linux-tests/test-results/<name>.xml
 #
@@ -21,10 +25,8 @@ set -Eeuo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PRESET="linux-tests"
-RESULTS_DIR="build/${PRESET}/test-results"
-
 usage() {
-    sed -n '5,11p' "${BASH_SOURCE[0]}" | sed -E 's/^# ? ?//'
+    sed -n '5,13p' "${BASH_SOURCE[0]}" | sed -E 's/^# ? ?//'
 }
 
 die() {
@@ -35,9 +37,11 @@ die() {
 # --- Arguments ----------------------------------------------------------------
 # No arguments: every suite. --lib=a,b: only the listed suites.
 libs=()
+release=0
 
 for arg in "$@"; do
     case "${arg}" in
+        --release)  release=1 ;;
         --lib=*)
             IFS=',' read -r -a parsed <<< "${arg#--lib=}"
             for name in "${parsed[@]}"; do
@@ -52,6 +56,9 @@ done
 
 run_all=0
 (( ${#libs[@]} > 0 )) || run_all=1
+
+if (( release )); then PRESET="linux-tests-release"; fi
+RESULTS_DIR="build/${PRESET}/test-results"
 
 cd "${ROOT}"
 

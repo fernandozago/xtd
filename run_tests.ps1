@@ -7,12 +7,14 @@
       .\run_tests.ps1                            run every test suite
       .\run_tests.ps1 --lib=channels             run one test suite
       .\run_tests.ps1 --lib=channels,pipelines   run several test suites
+      .\run_tests.ps1 --release                  build and run in Release (default: Debug)
 
     PowerShell style works too:
-      .\run_tests.ps1 -Lib channels,pipelines
+      .\run_tests.ps1 -Lib channels,pipelines -Release
 
     Steps:
-      1. configures and builds the "windows-tests" preset (MSVC, Debug)
+      1. configures and builds the "windows-tests" preset (MSVC, Debug) or
+         "windows-tests-release" (Release) with --release
          with the CMake bundled with Visual Studio 2026
       2. runs the selected suites with CTest
       3. JUnit reports go to build\windows-tests\test-results\<name>.xml
@@ -30,7 +32,7 @@ Set-StrictMode -Version Latest
 $Preset     = 'windows-tests'
 $Root       = $PSScriptRoot
 $ResultsDir = Join-Path $Root "build\$Preset\test-results"
-$Usage      = 'Usage: run_tests.ps1 [--lib=<name>[,<name>...]]'
+$Usage      = 'Usage: run_tests.ps1 [--lib=<name>[,<name>...]] [--release]'
 
 function Stop-WithError([string] $Message, [int] $Code = 1) {
     Write-Host "[ERROR] $Message" -ForegroundColor Red
@@ -44,8 +46,10 @@ function Show-Help {
     Write-Host '  .\run_tests.ps1                            run every test suite'
     Write-Host '  .\run_tests.ps1 --lib=channels             run one test suite'
     Write-Host '  .\run_tests.ps1 --lib=channels,pipelines   run several test suites'
+    Write-Host '  .\run_tests.ps1 --release                  build and run in Release (default: Debug)'
     Write-Host ''
     Write-Host 'Options:'
+    Write-Host '  --release    use the Release configuration (omit for Debug)'
     Write-Host '  --help       show this help'
 }
 
@@ -58,10 +62,12 @@ $tokens = @(foreach ($arg in $args) { foreach ($item in @($arg)) { "$item" } })
 $libs     = New-Object System.Collections.Generic.List[string]
 $inLib    = $false
 $libGiven = $false
+$release  = $false
 
 foreach ($token in $tokens) {
     switch -Regex ($token) {
         '^--?(h|help|\?)$'         { Show-Help; exit 0 }
+        '^--?release$'             { $release = $true; $inLib = $false; continue }
         '^--?lib$'                 { $inLib = $true; $libGiven = $true; continue }
         '^--?lib=(.*)$'            { $inLib = $true; $libGiven = $true
                                      $Matches[1].Split(',') | Where-Object { $_ } | ForEach-Object { $libs.Add($_) }
@@ -76,6 +82,11 @@ foreach ($token in $tokens) {
 
 if ($libGiven -and $libs.Count -eq 0) { Stop-WithError '--lib needs at least one name: --lib=<name>[,<name>...]' }
 $runAll = $libs.Count -eq 0
+
+if ($release) {
+    $Preset     = 'windows-tests-release'
+    $ResultsDir = Join-Path $Root 'build\windows-tests\test-results'
+}
 
 # --- Validate suite names (one suite per tests\<name>.cpp) ---------------------------
 $available = @(Get-ChildItem -Path (Join-Path $Root 'tests') -Filter '*.cpp' -File |
@@ -111,6 +122,7 @@ if (-not (Test-Path -LiteralPath $cmake) -or -not (Test-Path -LiteralPath $ctest
 }
 
 Write-Host "Preset      : $Preset"
+Write-Host "Config      : $(if ($release) { 'Release' } else { 'Debug' })"
 Write-Host "Test suites : $selection"
 Write-Host "CMake       : $cmake"
 Write-Host ''
@@ -125,7 +137,7 @@ function Invoke-CMake([string[]] $Arguments) {
 Push-Location $Root
 try {
     # --- Build ------------------------------------------------------------------------
-    Invoke-CMake @('--preset', $Preset)
+    Invoke-CMake @('--preset', 'windows-tests')
 
     if ($runAll) {
         # Also builds xtd_header_check (every public header must compile on its own).

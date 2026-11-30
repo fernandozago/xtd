@@ -112,6 +112,12 @@
       }
     },
     {
+      "name": "linux-tests-release",
+      "displayName": "Linux - GCC - Tests (Release, used by run_tests.sh --release)",
+      "inherits": "linux-tests",
+      "cacheVariables": { "CMAKE_BUILD_TYPE": "Release" }
+    },
+    {
       "name": "linux-benchmark",
       "displayName": "Linux - GCC - Benchmarks (Release, used by run_benchmarks.sh)",
       "inherits": "linux-base",
@@ -176,7 +182,9 @@
     { "name": "windows-benchmark",    "configurePreset": "windows-benchmark", "configuration": "Release" },
     { "name": "linux-benchmark",      "configurePreset": "linux-benchmark" },
     { "name": "windows-tests",        "configurePreset": "windows-tests", "configuration": "Debug" },
-    { "name": "linux-tests",          "configurePreset": "linux-tests" }
+    { "name": "windows-tests-release", "configurePreset": "windows-tests", "configuration": "Release" },
+    { "name": "linux-tests",          "configurePreset": "linux-tests" },
+    { "name": "linux-tests-release",  "configurePreset": "linux-tests-release" }
   ],
 
   "testPresets": [
@@ -198,6 +206,8 @@
     { "name": "linux-clang-release",  "inherits": "test-base", "configurePreset": "linux-clang-release" },
     { "name": "linux-gcc-coverage",   "inherits": "test-base", "configurePreset": "linux-gcc-coverage" },
     { "name": "windows-tests",        "inherits": "test-base", "configurePreset": "windows-tests", "configuration": "Debug" },
-    { "name": "linux-tests",          "inherits": "test-base", "configurePreset": "linux-tests" }
+    { "name": "windows-tests-release", "inherits": "test-base", "configurePreset": "windows-tests", "configuration": "Release" },
+    { "name": "linux-tests",          "inherits": "test-base", "configurePreset": "linux-tests" },
+    { "name": "linux-tests-release",  "inherits": "test-base", "configurePreset": "linux-tests-release" }
   ]
 }
