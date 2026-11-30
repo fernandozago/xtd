@@ -1,4 +1,3 @@
-#define ANKERL_NANOBENCH_IMPLEMENT
 #include "third_party/nanobench.h"
 
 #include <chrono>
@@ -68,7 +67,7 @@ void run_populated_cache_get_benchmark(ankerl::nanobench::Bench& bench, const st
 
 } // namespace
 
-int main()
+int run_concurrent_cache_benchmark()
 {
     using namespace std::chrono_literals;
 	print_machine_spec();

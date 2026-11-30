@@ -1,4 +1,4 @@
-// Entry point of xtd_tests: Catch2 session plus `--lib=<name>[,<name>...]`, which
+// Entry point of tests: Catch2 session plus `--lib=<name>[,<name>...]`, which
 // restricts the run to the suites (channels, concurrent_cache, logging, pipelines)
 // whose test cases are defined under tests/<name>[.cpp|/].
 #include "third_party/catch2/catch_amalgamated.hpp"

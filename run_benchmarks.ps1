@@ -132,13 +132,7 @@ try {
     # --- Build: compile in parallel first... ----------------------------------------
     Invoke-CMake @('--preset', $Preset)
 
-    if ($runAll) {
-        Invoke-CMake @('--build', '--preset', $Preset, '--parallel')
-    }
-    else {
-        $buildTargets = @($libs | ForEach-Object { "xtd_bench_$_" })
-        Invoke-CMake (@('--build', '--preset', $Preset, '--parallel', '--target') + $buildTargets)
-    }
+    Invoke-CMake @('--build', '--preset', $Preset, '--parallel', '--target', 'benchmarks')
 
     # --- Run: ...then one benchmark at a time. ---------------------------------------
     foreach ($target in $runTargets) {

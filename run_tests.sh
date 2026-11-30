@@ -87,11 +87,11 @@ echo
 cmake --preset "${PRESET}"
 
 # Single executable: every suite plus the header self-containment check.
-cmake --build --preset "${PRESET}" -j "$(nproc)" --target xtd_tests
+cmake --build --preset "${PRESET}" -j "$(nproc)" --target tests
 
 # --- Test -----------------------------------------------------------------------------
 # CTest test names match the suite names (tests/<name>.cpp -> test "<name>"),
-# each one runs `xtd_tests --lib=<name>`.
+# each one runs `tests --lib=<name>`.
 ctest_args=(--preset "${PRESET}" --no-tests=error)
 if (( ! run_all )); then
     ctest_args+=(--tests-regex "^($(IFS='|'; echo "${libs[*]}"))\$")

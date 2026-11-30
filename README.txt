@@ -80,15 +80,15 @@
  Visual Studio solution:
    xtd                  library project (the 5 headers + documentation;
                         header-only: nothing is compiled, no .lib is produced)
-   tests/               xtd_tests (all suites + header self-containment
-                        check)                                    -> use xtd
-   samples/             xtd_sample_*                              -> use xtd
-   benchmarks/          xtd_bench_*, run_benchmarks, run_benchmark_<name> -> use xtd
+   tests                test suites and header self-containment check -> use xtd
+   benchmarks           benchmark suites                             -> use xtd
+   samples/             xtd_sample_*                                 -> use xtd
+   CMakePredefinedTargets/  CMake and benchmark run targets
 
  All binaries are written to:  build/<preset>/bin/
-   xtd_tests            tests           (--lib=<suite> selects suites)
+   tests                tests           (--lib=<suite> selects suites)
    xtd_sample_<name>    samples         (e.g. xtd_sample_chat)
-   xtd_bench_<name>     benchmarks      (e.g. xtd_bench_channels)
+   benchmarks           benchmarks      (--lib=<name> selects benchmarks)
 
 
 -------------------------------------------------------------------------------
@@ -277,7 +277,7 @@
        .\run_tests.ps1 --release                  Release build
 
    Available suites: channels, concurrent_cache, logging, pipelines.
-   Without --lib, every suite runs. xtd_tests is a single executable that
+   Without --lib, every suite runs. tests is a single executable that
    also compiles every header on its own (self-containment check).
    The scripts use the "linux-tests" and "windows-tests" presets (with
    --release: "linux-tests-release" and the Release configuration of
@@ -289,8 +289,8 @@
    Directly with CTest, for any configured preset:
        ctest --preset <preset>                      # all
        ctest --preset <preset> -R pipelines         # a single suite
-       build/<preset>/bin/xtd_tests --lib=pipelines # running it directly
-       build/<preset>/bin/xtd_tests "[pipeline]" --durations yes
+       build/<preset>/bin/tests --lib=pipelines     # running it directly
+       build/<preset>/bin/tests "[pipeline]" --durations yes
 
    JUnit reports are written to build/<preset>/test-results/*.xml.
 
@@ -326,6 +326,8 @@
        .\run_benchmarks.ps1 --lib=channels
 
    Available benchmarks: channels, concurrent_cache, memory_pools, pipelines.
+   The executable also supports --list and --lib=channels,pipelines; without
+   --lib it runs every benchmark. Direct runs print to the console only.
 
    Results are kept separately per operating system:
        benchmarks/results/linux/<name>.md

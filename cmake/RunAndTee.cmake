@@ -1,12 +1,12 @@
-# Runs EXECUTABLE, prints its combined output and stores it in OUTPUT.
-# Usage: cmake -DEXECUTABLE=<path> -DOUTPUT=<file> -P RunAndTee.cmake
+# Runs one benchmark, prints its combined output and stores it in OUTPUT.
+# Usage: cmake -DEXECUTABLE=<path> -DBENCHMARK=<name> -DOUTPUT=<file> -P RunAndTee.cmake
 
-if(NOT EXECUTABLE OR NOT OUTPUT)
-    message(FATAL_ERROR "RunAndTee.cmake requires -DEXECUTABLE=<path> and -DOUTPUT=<file>")
+if(NOT EXECUTABLE OR NOT OUTPUT OR NOT BENCHMARK)
+    message(FATAL_ERROR "RunAndTee.cmake requires EXECUTABLE, BENCHMARK and OUTPUT")
 endif()
 
 execute_process(
-    COMMAND "${EXECUTABLE}"
+    COMMAND "${EXECUTABLE}" "--lib=${BENCHMARK}"
     OUTPUT_VARIABLE output
     ERROR_VARIABLE  output
     RESULT_VARIABLE result

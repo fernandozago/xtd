@@ -1,4 +1,3 @@
-#define ANKERL_NANOBENCH_IMPLEMENT
 #include "third_party/nanobench.h"
 
 #include <chrono>
@@ -13,6 +12,8 @@ using namespace std::chrono_literals;
 
 static std::vector<std::string> results;
 
+namespace
+{
 class consumer {
 private:
     std::size_t m_received_items = 0;
@@ -50,6 +51,7 @@ public:
         return m_received_items;
     }
 };
+}
 
 void benchmark(ankerl::nanobench::Bench& bench, const std::string name, const bool single_thread, xtd::channel<int>&& channel)
 {
@@ -106,8 +108,9 @@ void benchmark(ankerl::nanobench::Bench& bench, const std::string name, const bo
     std::fflush(stdout);
 }
 
-int main()
+int run_channels_benchmark()
 {
+    results.clear();
     print_machine_spec();
 
     ankerl::nanobench::Bench bench;

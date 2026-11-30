@@ -1,6 +1,4 @@
 //#define ANKERL_NANOBENCH_LOG_ENABLED
-#define ANKERL_NANOBENCH_IMPLEMENT
-#define XTD_ALLOW_EXPERIMENTAL
 
 #include "third_party/nanobench.h"
 
@@ -8,6 +6,7 @@
 #include <latch>
 #include <thread>
 #include <print>
+#include <random>
 #include <xtd/pipelines.h>
 #include "utils/utils.h"
 
@@ -30,6 +29,8 @@ static double bytes_to_mb(const std::size_t bytes)
     return static_cast<double>(bytes) / static_cast<double>(bytes_per_mb);
 }
 
+namespace
+{
 struct consumer {
 private:
     std::size_t total_bytes_read = 0;
@@ -68,6 +69,7 @@ public:
         return total_bytes_read;
     }
 };
+}
 
 void benchmark(
     ankerl::nanobench::Bench& bench,
@@ -127,8 +129,9 @@ void benchmark(
     std::fflush(stdout);
 }
 
-int main()
+int run_pipelines_benchmark()
 {
+    results.clear();
     print_machine_spec();
 
     static constexpr std::size_t chunks[] {

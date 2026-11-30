@@ -1,4 +1,3 @@
-#define ANKERL_NANOBENCH_IMPLEMENT
 #include "third_party/nanobench.h"
 
 #include <cassert>
@@ -96,7 +95,7 @@ void run_allocator_suite(ankerl::nanobench::Bench& bench)
 
 } // namespace
 
-int main()
+int run_memory_pools_benchmark()
 {
     print_machine_spec();
 

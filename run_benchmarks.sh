@@ -82,13 +82,7 @@ echo
 cmake --preset "${PRESET}"
 
 # Compile in parallel first...
-if (( run_all )); then
-    cmake --build --preset "${PRESET}" -j "$(nproc)"
-else
-    build_targets=()
-    for lib in "${libs[@]}"; do build_targets+=("xtd_bench_${lib}"); done
-    cmake --build --preset "${PRESET}" -j "$(nproc)" --target "${build_targets[@]}"
-fi
+cmake --build --preset "${PRESET}" -j "$(nproc)" --target benchmarks
 
 # --- Run --------------------------------------------------------------------------------
 # ...then run, one benchmark at a time (-j 1) so they never compete for the CPU.

@@ -156,7 +156,7 @@ Source: [benchmarks/pipelines.cpp](benchmarks/pipelines.cpp)
 Current recorded output: [benchmarks/results/linux/pipelines.md](benchmarks/results/linux/pipelines.md)
 
 Results are stored per platform in `benchmarks/results/linux/` and `benchmarks/results/windows/`.
-The `run_benchmarks` scripts build in Release and run the selected benchmarks, writing the results there. They never commit or push; review and commit the results yourself:
+The `run_benchmarks` scripts build the single `benchmarks` executable in Release and run the selected benchmarks, writing the results there. They never commit or push; review and commit the results yourself:
 
 ```bash
 ./run_benchmarks.sh                             # Linux: every benchmark

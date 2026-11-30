@@ -140,11 +140,11 @@ try {
     Invoke-CMake @('--preset', 'windows-tests')
 
     # Single executable: every suite plus the header self-containment check.
-    Invoke-CMake @('--build', '--preset', $Preset, '--parallel', '--target', 'xtd_tests')
+    Invoke-CMake @('--build', '--preset', $Preset, '--parallel', '--target', 'tests')
 
     # --- Test -------------------------------------------------------------------------
     # CTest test names match the suite names (tests\<name>.cpp -> test "<name>"),
-    # each one runs `xtd_tests --lib=<name>`.
+    # each one runs `tests --lib=<name>`.
     $ctestArgs = @('--preset', $Preset, '--no-tests=error')
     if (-not $runAll) {
         $ctestArgs += @('--tests-regex', "^($($libs -join '|'))$")

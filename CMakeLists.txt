@@ -18,8 +18,8 @@ if(PROJECT_IS_TOP_LEVEL)
     set(CMAKE_CXX_EXTENSIONS OFF)
     set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
-    # Organize IDE solutions: xtd at the root, then tests/, samples/, benchmarks/
-    # and CMake's own utility targets under CMakePredefinedTargets/.
+    # Keep xtd and its test and benchmark projects at the solution root;
+    # group samples and utility targets into their respective folders.
     set_property(GLOBAL PROPERTY USE_FOLDERS ON)
 
     # Only two configurations are supported: Debug and Release.
