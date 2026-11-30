@@ -144,7 +144,7 @@ Source: [benchmarks/pipelines.cpp](benchmarks/pipelines.cpp)
 Current recorded output: [benchmarks/results/linux/pipelines.md](benchmarks/results/linux/pipelines.md)
 
 Results are stored per platform in `benchmarks/results/linux/` and `benchmarks/results/windows/`.
-The `run_benchmarks` scripts build in Release, run the selected benchmarks, then commit and push the new results:
+The `run_benchmarks` scripts build in Release and run the selected benchmarks, writing the results there. They never commit or push; review and commit the results yourself:
 
 ```bash
 ./run_benchmarks.sh --all                       # Linux: every benchmark
@@ -157,7 +157,6 @@ run_benchmarks.bat --all                        # Windows (uses the CMake bundle
 run_benchmarks.bat --lib=channels
 ```
 
-Add `--no-push` to commit without pushing. The scripts refuse to run when the working tree has other uncommitted changes, so only benchmark results are committed.
 Available benchmarks: `channels`, `concurrent_cache`, `memory_pools`, `pipelines`.
 
 Benchmark results are machine- and configuration-dependent. Review the machine specification and stability warnings included in each output file before comparing results.

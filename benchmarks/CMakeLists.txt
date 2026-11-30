@@ -6,8 +6,8 @@
 #   run_benchmark_<name>     one benchmark, e.g. run_benchmark_channels
 #
 # Prefer the run_benchmarks.sh / run_benchmarks.bat scripts at the repository
-# root: they build in Release, run the selected benchmarks and commit + push
-# the results.
+# root: they build in Release and run the selected benchmarks (they never
+# commit or push).
 # -----------------------------------------------------------------------------
 
 file(GLOB XTD_BENCHMARK_SOURCES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/*.cpp")

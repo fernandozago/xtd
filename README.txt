@@ -62,8 +62,8 @@
    CMakeLists.txt       Build principal
    CMakePresets.json    Configurações prontas para cada plataforma/compilador
    generate-vs2026.bat  Gera a solução do Visual Studio 2026 (Windows)
-   run_benchmarks.sh    Executa e publica os benchmarks (Linux)
-   run_benchmarks.bat   Executa e publica os benchmarks (Windows)
+   run_benchmarks.sh    Executa os benchmarks (Linux)
+   run_benchmarks.bat   Executa os benchmarks (Windows)
 
  Dependências entre os headers:
    channels.h, concurrent_cache.h,
@@ -273,8 +273,9 @@
    Detalhes: samples/chat.md
 
  5.3 Benchmarks
-   Use os scripts da raiz do projeto. Eles compilam em Release, executam os
-   benchmarks escolhidos e fazem commit + push dos resultados:
+   Use os scripts da raiz do projeto. Eles compilam em Release e executam os
+   benchmarks escolhidos. Os scripts nunca fazem commit nem push: revise os
+   resultados e faça o commit você mesmo.
 
      Linux:
        ./run_benchmarks.sh --all                      todos
@@ -287,18 +288,14 @@
 
    Benchmarks disponíveis: channels, concurrent_cache, memory_pools, pipelines.
 
-   Opção --no-push: faz o commit, mas não envia (rode "git push" depois).
-
    Os resultados ficam separados por sistema:
        benchmarks/results/linux/<nome>.md
        benchmarks/results/windows/<nome>.md
 
-   Os scripts recusam rodar se houver outras alterações não commitadas no
-   repositório (assim só os resultados entram no commit). Eles usam os presets
-   "linux-benchmark" e "windows-benchmark", em pastas build/ próprias, sem
-   interferir nos seus outros builds.
+   Os scripts usam os presets "linux-benchmark" e "windows-benchmark", em
+   pastas build/ próprias, sem interferir nos seus outros builds.
 
-   Sem commit (só para testar), pela linha de comando:
+   Equivalente pela linha de comando:
        cmake --preset linux-benchmark
        cmake --build --preset linux-benchmark --target run_benchmark_channels
 
