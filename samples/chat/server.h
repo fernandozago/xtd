@@ -38,20 +38,20 @@ class server {
 private:
     using socket_handle = xtd::platform::socket_handle;
 
-    struct connection_data
+    struct connection_info
     {
         int id = 0;
         std::atomic<socket_handle> socket{xtd::platform::invalid_socket};
         mutable std::mutex m_connection_mutex;
         std::unique_ptr<connection_handler<server>> m_connection;
     };
-    using client_ptr = std::shared_ptr<connection_data>;
+    using connection_info_ptr = std::shared_ptr<connection_info>;
 
     std::uint16_t m_port;
     socket_handle m_listen_socket{xtd::platform::invalid_socket};
 
     std::mutex m_clients_mutex;
-    std::unordered_map<int, client_ptr> m_clients;
+    std::unordered_map<int, connection_info_ptr> m_clients;
     int m_next_client_id = 1;
 
     std::array<char, SERVER_MAX_BUFFER_SIZE> m_receive_buffer{};
@@ -137,17 +137,17 @@ private:
 
     void broadcast(std::string_view message) noexcept
     {
-        std::vector<client_ptr> clients;
+        std::vector<connection_info_ptr> connections;
         {
             std::scoped_lock lock(m_clients_mutex);
-            clients.reserve(m_clients.size());
+            connections.reserve(m_clients.size());
             for (const auto& [id, client] : m_clients) {
-                clients.emplace_back(client);
+                connections.emplace_back(client);
             }
         }
 
-        std::for_each(std::execution::par, clients.begin(), clients.end(),
-            [&](const client_ptr& client)
+        std::for_each(std::execution::par, connections.begin(), connections.end(),
+            [&](const connection_info_ptr& client)
             {
                 if (!send_data(*client, message))
                     disconnect_client(client->id);
@@ -324,7 +324,7 @@ private:
     // Registers the client and starts its handler. Returns the client id, or 0 on failure.
     int start_connection_handler(socket_handle socket)
     {
-        auto client = std::make_shared<connection_data>();
+        auto client = std::make_shared<connection_info>();
         client->socket = socket;
 
         try
@@ -370,13 +370,13 @@ private:
         disconnect_client(client_id);
     }
 
-    client_ptr find_client(int client_id) {
+    connection_info_ptr find_client(int client_id) {
         std::scoped_lock lock(m_clients_mutex);
         const auto it = m_clients.find(client_id);
         return it == m_clients.end() ? nullptr : it->second;
     }
 
-    bool receive_data(const connection_data& client) {
+    bool receive_data(const connection_info& client) {
         while (true) {
             const socket_handle socket = client.socket.load();
             if (!xtd::platform::is_valid_socket(socket)) return false;
@@ -410,7 +410,7 @@ private:
     }
 
     [[nodiscard]]
-    bool send_data(const connection_data& client, std::string_view message) noexcept
+    bool send_data(const connection_info& client, std::string_view message) noexcept
     {
         std::scoped_lock lock(client.m_connection_mutex);
 
@@ -463,7 +463,7 @@ private:
 
     void disconnect_client(int client_id)
     {
-        client_ptr client;
+        connection_info_ptr client;
         {
             std::scoped_lock lock(m_clients_mutex);
             auto node = m_clients.extract(client_id);
@@ -473,7 +473,7 @@ private:
         close_connection(*client);
     }
 
-    static void close_connection(connection_data& client)
+    static void close_connection(connection_info& client)
     {
         const socket_handle socket = client.socket.exchange(xtd::platform::invalid_socket);
         if (!xtd::platform::is_valid_socket(socket)) return;
