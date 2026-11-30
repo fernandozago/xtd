@@ -8,9 +8,3 @@ CMakeUserPresets.json
 
 # Local data of the docker_compose observability stacks
 docker_compose/data/
-
-# Local scratch file used for manual testing; never committed.
-samples/test.cpp
-
-# Outputs of the old Makefile build (removed); safe to delete if present.
-bin/

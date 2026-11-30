@@ -4,9 +4,6 @@
 
 file(GLOB XTD_SAMPLE_SOURCES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/*.cpp")
 
-# samples/test.cpp is a local scratch file (see .gitignore) and is never part of the build.
-list(FILTER XTD_SAMPLE_SOURCES EXCLUDE REGEX "/test\\.cpp$")
-
 foreach(source IN LISTS XTD_SAMPLE_SOURCES)
     get_filename_component(name "${source}" NAME_WE)
     set(target "xtd_sample_${name}")

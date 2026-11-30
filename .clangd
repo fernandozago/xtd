@@ -1,2 +1,4 @@
+# clangd uses the compile commands exported by CMake (CMAKE_EXPORT_COMPILE_COMMANDS).
+# Configure the preset once so the database exists:  cmake --preset linux-gcc-debug
 CompileFlags:
-  Compiler: /usr/bin/g++
+  CompilationDatabase: build/linux-gcc-debug
