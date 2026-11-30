@@ -2,9 +2,7 @@
 #include <thread>
 #include <print>
 
-#include "pipeline/pipeline.h"
-#include "pipeline/pipe_reader.h"
-#include "pipeline/position.h"
+#include <xtd/pipelines.h>
 
 
 int main()

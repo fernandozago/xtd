@@ -5,3 +5,8 @@ test-results/
 
 # This file if used for local testing and should not be committed to the repository.
 samples/test.cpp
+# CMake / IDE build trees
+build/
+out/
+.vs/
+CMakeUserPresets.json

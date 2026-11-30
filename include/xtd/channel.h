@@ -1,26 +1,61 @@
-#ifndef CHANNEL_IMPL_H
-#define CHANNEL_IMPL_H
+#ifndef XTD_CHANNEL_H
+#define XTD_CHANNEL_H
+
+// =============================================================================
+// xtd/channel.h - thread-safe, message-oriented producer/consumer channels
+//
+//   xtd::channel<T>         bounded or unbounded MPMC queue
+//   xtd::channel_writer<T>  push / emplace / try_push / complete
+//   xtd::channel_reader<T>  read / try_read / read_all / size
+//
+// Dependencies: C++23 standard library only.
+// Documentation: docs/channel.md
+// =============================================================================
 
 #include <condition_variable>
+#include <cstddef>
+#include <cstdint>
 #include <expected>
 #include <mutex>
+#include <optional>
 #include <queue>
+#include <stop_token>
+#include <utility>
 
+// Workaround for GCC PR 121142 (https://gcc.gnu.org/bugzilla/show_bug.cgi?id=121142):
+// std::generator may trigger a false-positive -Wnull-dereference warning.
 #if defined(__GNUC__) && !defined(__clang__)
-#pragma GCC diagnostic push
-#pragma GCC diagnostic ignored "-Wnull-dereference"
+    #pragma GCC diagnostic push
+    #pragma GCC diagnostic ignored "-Wnull-dereference"
 #endif
 
-// Workaround for GCC PR 121142:
-// https://gcc.gnu.org/bugzilla/show_bug.cgi?id=121142
-// std::generator may trigger a false-positive -Wnull-dereference warning.
 #include <generator>
 
 #if defined(__GNUC__) && !defined(__clang__)
-#pragma GCC diagnostic pop
+    #pragma GCC diagnostic pop
 #endif
 
-#include "channel_enums.h"
+// =============================================================================
+// Enumerations
+// =============================================================================
+
+namespace xtd
+{
+    enum class block_strategy : std::uint8_t
+    {
+        WAIT,
+        TRY
+    };
+
+    enum class channel_read_errors : std::uint8_t {
+        REQUEST_CANCELLED = 1,
+        CHANNEL_EMPTY = 2,
+    };
+} // namespace xtd
+
+// =============================================================================
+// channel<T>
+// =============================================================================
 
 namespace xtd
 {
@@ -216,4 +251,144 @@ namespace xtd
     };
 }
 
-#endif // CHANNEL_IMPL_H
+// =============================================================================
+// channel_writer<T>
+// =============================================================================
+
+namespace xtd
+{
+    template<typename T>
+    class channel_writer
+    {   
+    private:
+        channel<T>& m_channel;
+        
+    public:
+        explicit channel_writer(channel<T>& channel) noexcept
+            : m_channel(channel)
+        {
+        }
+
+        [[nodiscard]]
+        bool push(const T& value)
+        requires std::copy_constructible<T>
+        {
+            return m_channel.emplace({}, block_strategy::WAIT, value);
+        }
+
+        [[nodiscard]]
+        bool push(std::stop_token stop_token, const T& value)
+        requires std::copy_constructible<T>
+        {
+            return m_channel.emplace(stop_token, block_strategy::WAIT, value);
+        }
+
+        [[nodiscard]]
+        bool push(T&& value)
+        requires std::move_constructible<T>
+        {
+            return m_channel.emplace({}, block_strategy::WAIT, std::move(value));
+        }
+
+        [[nodiscard]]
+        bool push(std::stop_token stop_token, T&& value)
+        requires std::move_constructible<T>
+        {
+            return m_channel.emplace(stop_token, block_strategy::WAIT, std::move(value));
+        }
+
+        template<typename... Args>
+        [[nodiscard]]
+        bool emplace(Args&&... args)
+        requires std::constructible_from<T, Args...>
+        {
+            return m_channel.emplace({}, block_strategy::WAIT, std::forward<Args>(args)...);
+        }
+
+        template<typename... Args>
+        [[nodiscard]]
+        bool emplace(std::stop_token stop_token, Args&&... args)
+        requires std::constructible_from<T, Args...>
+        {
+            return m_channel.emplace(stop_token, block_strategy::WAIT, std::forward<Args>(args)...);
+        }
+
+        [[nodiscard]]
+        bool try_push(const T& value)
+        requires std::copy_constructible<T>
+        {
+            return m_channel.emplace({}, block_strategy::TRY, value);
+        }
+
+        [[nodiscard]]
+        bool try_push(T&& value)
+        requires std::move_constructible<T>
+        {
+            return m_channel.emplace({}, block_strategy::TRY, std::move(value));
+        }
+
+        template<typename... Args>
+        [[nodiscard]]
+        bool try_emplace(Args&&... args)
+        requires std::constructible_from<T, Args...>
+        {
+            return m_channel.emplace({}, block_strategy::TRY, std::forward<Args>(args)...);
+        }
+
+        void complete()
+        {
+            m_channel.complete_writer();
+        }
+    };
+}
+
+// =============================================================================
+// channel_reader<T>
+// =============================================================================
+
+namespace xtd
+{
+    template<typename T>
+    class channel_reader
+    {
+
+    private:
+        channel<T>& m_channel;
+        
+    public:
+        explicit channel_reader(channel<T>& channel) noexcept
+            : m_channel(channel)
+        {
+        }
+
+        [[nodiscard]]
+        std::expected<T, channel_read_errors> try_read()
+        {
+            return m_channel.read({}, block_strategy::TRY);
+        }
+
+        [[nodiscard]]
+        std::expected<T, channel_read_errors> read(std::stop_token stop_token = {})
+        {
+            return m_channel.read(stop_token, block_strategy::WAIT);
+        }
+
+        std::generator<T> read_all(std::stop_token stop_token = {}) {
+            return m_channel.read_all(stop_token);
+        }
+
+        [[nodiscard]]
+        bool wait_to_read(std::stop_token stop_token = {})
+        {
+            return m_channel.wait_to_read(stop_token);
+        }
+
+        [[nodiscard]]
+        std::size_t size() const
+        {
+            return m_channel.size();
+        }
+    };
+}
+
+#endif // XTD_CHANNEL_H

@@ -8,7 +8,7 @@
 #include <latch>
 #include <thread>
 #include <print>
-#include "pipeline/pipeline.h"
+#include <xtd/pipelines.h>
 #include "utils/utils.h"
 
 static_assert(sizeof(std::size_t) == 8, "Benchmark requires a 64-bit size_t");

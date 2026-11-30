@@ -5,7 +5,7 @@
 #include <tuple>
 #include <array>
 #include <string>
-#include "pipeline/segmented_byte_view.h"
+#include <xtd/pipelines.h>
 
 #define COMMAND_LIST(X) \
     X(name)             \

@@ -1,23 +1,20 @@
 #ifndef XTD_TESTS_PIPELINE_TESTS_H
 #define XTD_TESTS_PIPELINE_TESTS_H
 #define XTD_ALLOW_EXPERIMENTAL
-#include "pipeline/pipeline_impl.h"
+#include <xtd/pipelines.h>
 
 #include "../third_party/catch2/catch_amalgamated.hpp"
 
 #include <array>
 #include <cstddef>
+#include <filesystem>
 #include <future>
 #include <print>
+#include <random>
 #include <sstream>
 #include <type_traits>
-#include <netinet/in.h>
-#include <sys/socket.h>
-#include <sys/types.h>
 
-#include "pipeline/pipeline.h"
-#include "pipeline/pipe_utils.h"
-#include "pipeline/segmented_byte_view.h"
+#include <xtd/platform.h>
 
 
 namespace xtd_pipeline_tests {
@@ -26,25 +23,13 @@ struct PipelineTests {};
 
 inline std::size_t readCurrentRssKb()
 {
-    std::ifstream status("/proc/self/status");
-    if (!status)
-        throw std::runtime_error("failed to read /proc/self/status");
+    return xtd::platform::current_rss_kb();
+}
 
-    std::string key;
-    while (status >> key)
-    {
-        if (key == "VmRSS:")
-        {
-            std::size_t valueKb = 0;
-            status >> valueKb;
-            return valueKb;
-        }
-
-        std::string restOfLine;
-        std::getline(status, restOfLine);
-    }
-
-    throw std::runtime_error("VmRSS not found in /proc/self/status");
+// Unique path inside the system temporary directory (/tmp, %TEMP%, ...).
+inline std::string tempFilePath(const std::string& fileName)
+{
+    return (std::filesystem::temp_directory_path() / fileName).string();
 }
 
 TEST_CASE_METHOD(PipelineTests, "pipeline: multiple c_str writes are parsed into complete lines", "[pipeline]")
@@ -977,7 +962,7 @@ TEST_CASE_METHOD(PipelineTests, "Reader: advance after complete throws", "[pipel
 
 TEST_CASE_METHOD(PipelineTests, "Utility: threaded_copy_file_from_path streams file contents and completes", "[pipeline]")
 {
-    const std::string path = "/tmp/xtd_test_file.bin";
+    const std::string path = tempFilePath("xtd_test_file.bin");
  
     constexpr std::size_t fileSize = 10 * 1024 * 1024;
     { /* Create a test file */
@@ -1044,7 +1029,7 @@ TEST_CASE_METHOD(PipelineTests, "Utility: pipeline can write random text to a sl
 {
     using namespace std::chrono_literals;
 
-    const std::string path = "/tmp/xtd_pipeline_slow_disk_sink.txt";
+    const std::string path = tempFilePath("xtd_pipeline_slow_disk_sink.txt");
     std::remove(path.c_str());
     constexpr std::size_t payloadSize = 128 * 1024;
     constexpr std::size_t bufferSize = 4096;
@@ -1455,30 +1440,85 @@ TEST_CASE_METHOD(PipelineTests, "Utility: threaded_copy_file_from_path rejects z
 }
 
 
-TEST_CASE_METHOD(PipelineTests, "Utility: threaded_copy_from_socket rejects invalid socket descriptor", "[pipeline]")
+TEST_CASE_METHOD(PipelineTests, "Utility: threaded_copy_from copies a custom byte source and completes", "[pipeline]")
+{
+    const std::string payload = "custom byte sources need no platform layer";
+    const bool failAtEnd = GENERATE(false, true);   // end of stream (0) vs. error (-1)
+    CAPTURE(failAtEnd);
+
+    // Hands out at most 5 bytes per call; then returns 0 (end) or -1 (error).
+    auto source = [payload, failAtEnd, offset = std::size_t{0}](std::byte* buffer, std::size_t size) mutable -> std::ptrdiff_t
+    {
+        if (offset == payload.size()) {
+            return failAtEnd ? -1 : 0;
+        }
+
+        const std::size_t count = std::min({size, std::size_t{5}, payload.size() - offset});
+        std::memcpy(buffer, payload.data() + offset, count);
+        offset += count;
+        return static_cast<std::ptrdiff_t>(count);
+    };
+
+    xtd::pipeline pipeline(xtd::pipe_options{});
+    xtd::pipe_writer writer = xtd::pipe_writer(pipeline);
+    xtd::pipe_reader reader = xtd::pipe_reader(pipeline);
+    std::thread copier = xtd::pipe_utils::threaded_copy_from(std::move(source), writer, 8);
+
+    std::string received;
+    while (const xtd::read_result result = reader.read())
+    {
+        const xtd::segmented_byte_view buffer = result.buffer();
+        received += buffer.to_string();
+        reader.advance(buffer.end());
+        if (result.completed()) break;
+    }
+
+    reader.complete();
+    copier.join();
+
+    CHECK(received == payload);
+}
+
+
+TEST_CASE_METHOD(PipelineTests, "Utility: threaded_copy_from rejects zero chunk size", "[pipeline]")
+{
+    xtd::pipeline pipeline(xtd::pipe_options{});
+    xtd::pipe_writer writer = xtd::pipe_writer(pipeline);
+    auto source = [](std::byte*, std::size_t) -> std::ptrdiff_t { return 0; };
+
+    CHECK_THROWS_AS(xtd::pipe_utils::threaded_copy_from(source, writer, 0), std::invalid_argument);
+}
+
+
+TEST_CASE_METHOD(PipelineTests, "Utility: threaded_copy_from with socket_reader rejects invalid socket descriptor", "[pipeline]")
 {
     xtd::pipeline pipeline(xtd::pipe_options{});
     xtd::pipe_writer writer = xtd::pipe_writer(pipeline);
     CHECK_THROWS_AS(
-        xtd::pipe_utils::threaded_copy_from_socket(-1, writer),
+        xtd::pipe_utils::threaded_copy_from(xtd::platform::socket_reader{xtd::platform::invalid_socket}, writer),
         std::invalid_argument
     );
 }
 
 
-TEST_CASE_METHOD(PipelineTests, "Utility: threaded_copy_from_socket rejects zero chunk size", "[pipeline]")
+TEST_CASE_METHOD(PipelineTests, "Utility: threaded_copy_from with socket_reader rejects zero chunk size", "[pipeline]")
 {
     xtd::pipeline pipeline(xtd::pipe_options{});
     xtd::pipe_writer writer = xtd::pipe_writer(pipeline);
 
+    const xtd::platform::socket_handle socket = xtd::platform::open_socket(AF_INET, SOCK_STREAM);
+    REQUIRE(xtd::platform::is_valid_socket(socket));
+
     CHECK_THROWS_AS(
-        xtd::pipe_utils::threaded_copy_from_socket(STDIN_FILENO, writer, 0),
+        xtd::pipe_utils::threaded_copy_from(xtd::platform::socket_reader{socket}, writer, 0),
         std::invalid_argument
     );
+
+    (void)xtd::platform::close_socket(socket);
 }
 
 
-TEST_CASE_METHOD(PipelineTests, "Utility: threaded_copy_from_socket completes when recv fails with non-EINTR error", "[pipeline]")
+TEST_CASE_METHOD(PipelineTests, "Utility: threaded_copy_from with socket_reader completes when recv fails with non-EINTR error", "[pipeline]")
 {
     const auto mode = GENERATE(
         xtd::allocator_kind::arena_pool_resource,
@@ -1487,13 +1527,14 @@ TEST_CASE_METHOD(PipelineTests, "Utility: threaded_copy_from_socket completes wh
     );
     CAPTURE(mode);
 
-    int pipeFds[2] = {-1, -1};
-    REQUIRE(::pipe(pipeFds) == 0);
+    // recv() on a socket that was never connected fails with ENOTCONN / WSAENOTCONN.
+    const xtd::platform::socket_handle socket = xtd::platform::open_socket(AF_INET, SOCK_STREAM);
+    REQUIRE(xtd::platform::is_valid_socket(socket));
 
     xtd::pipeline pipeline(xtd::pipe_options{.allocator = mode});
     xtd::pipe_reader reader = xtd::pipe_reader(pipeline);
     xtd::pipe_writer writer = xtd::pipe_writer(pipeline);
-    std::thread copier = xtd::pipe_utils::threaded_copy_from_socket(pipeFds[0], writer, 16);
+    std::thread copier = xtd::pipe_utils::threaded_copy_from(xtd::platform::socket_reader{socket}, writer, 16);
 
     const xtd::read_result result = reader.read();
     const xtd::segmented_byte_view buffer = result.buffer();
@@ -1505,12 +1546,11 @@ TEST_CASE_METHOD(PipelineTests, "Utility: threaded_copy_from_socket completes wh
     reader.complete();
 
     copier.join();
-    ::close(pipeFds[0]);
-    ::close(pipeFds[1]);
+    (void)xtd::platform::close_socket(socket);
 }
 
 
-TEST_CASE_METHOD(PipelineTests, "Utility: threaded_copy_from_socket copies split null-delimited records", "[pipeline]")
+TEST_CASE_METHOD(PipelineTests, "Utility: threaded_copy_from with socket_reader copies split null-delimited records", "[pipeline]")
 {
     const auto mode = GENERATE(
         xtd::allocator_kind::arena_pool_resource,
@@ -1533,43 +1573,30 @@ TEST_CASE_METHOD(PipelineTests, "Utility: threaded_copy_from_socket copies split
             "!"
         };
 
-    const int listenFd = ::socket(AF_INET, SOCK_STREAM, 0);
-    REQUIRE(listenFd >= 0);
+    namespace platform = xtd::platform;
+
+    const platform::socket_handle listenSocket = platform::open_socket(AF_INET, SOCK_STREAM);
+    REQUIRE(platform::is_valid_socket(listenSocket));
 
     sockaddr_in serverAddr{};
     serverAddr.sin_family = AF_INET;
     serverAddr.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
     serverAddr.sin_port = 0;
 
-    REQUIRE(::bind(listenFd, reinterpret_cast<const sockaddr*>(&serverAddr), sizeof(serverAddr)) == 0);
-    REQUIRE(::listen(listenFd, 1) == 0);
+    REQUIRE(::bind(listenSocket, reinterpret_cast<const sockaddr*>(&serverAddr), sizeof(serverAddr)) == 0);
+    REQUIRE(::listen(listenSocket, 1) == 0);
 
     sockaddr_in boundAddr{};
-    socklen_t boundLen = sizeof(boundAddr);
-    REQUIRE(::getsockname(listenFd, reinterpret_cast<sockaddr*>(&boundAddr), &boundLen) == 0);
+    platform::socket_length boundLen = sizeof(boundAddr);
+    REQUIRE(::getsockname(listenSocket, reinterpret_cast<sockaddr*>(&boundAddr), &boundLen) == 0);
 
     const std::uint16_t port = ntohs(boundAddr.sin_port);
     REQUIRE(port != 0);
 
-    auto sendAll = [](int fd, const std::byte* data, std::size_t length)
+    std::thread client([port, delimiter, lines]()
     {
-        std::size_t sent = 0;
-        while (sent < length)
-        {
-            const ssize_t n = ::send(fd, data + sent, length - sent, 0);
-            if (n <= 0)
-                return false;
-
-            sent += static_cast<std::size_t>(n);
-        }
-
-        return true;
-    };
-
-    std::thread client([port, sendAll, delimiter, lines]()
-    {
-        const int clientFd = ::socket(AF_INET, SOCK_STREAM, 0);
-        if (clientFd < 0)
+        const platform::socket_handle clientSocket = platform::open_socket(AF_INET, SOCK_STREAM);
+        if (!platform::is_valid_socket(clientSocket))
             return;
 
         sockaddr_in remote{};
@@ -1577,35 +1604,36 @@ TEST_CASE_METHOD(PipelineTests, "Utility: threaded_copy_from_socket copies split
         remote.sin_port = htons(port);
         remote.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
 
-        if (::connect(clientFd, reinterpret_cast<const sockaddr*>(&remote), sizeof(remote)) != 0)
+        if (::connect(clientSocket, reinterpret_cast<const sockaddr*>(&remote), sizeof(remote)) != 0)
         {
-            ::close(clientFd);
+            (void)platform::close_socket(clientSocket);
             return;
         }
 
+        const std::string_view delimiterBytes{reinterpret_cast<const char*>(&delimiter), 1};
+
         for (const auto& line : lines)
         {
-            const auto* lineBytes = reinterpret_cast<const std::byte*>(line.data());
-            if (!sendAll(clientFd, lineBytes, line.size()))
+            if (!platform::socket_send_all(clientSocket, line))
                 break;
 
-            if (!sendAll(clientFd, &delimiter, 1))
+            if (!platform::socket_send_all(clientSocket, delimiterBytes))
                 break;
         }
 
-        ::shutdown(clientFd, SHUT_WR);
-        ::close(clientFd);
+        (void)platform::shutdown_socket(clientSocket, platform::shutdown_mode::send);
+        (void)platform::close_socket(clientSocket);
     });
 
-    const int connectionFd = ::accept(listenFd, nullptr, nullptr);
-    REQUIRE(connectionFd >= 0);
-    
+    const platform::socket_handle connectionSocket = ::accept(listenSocket, nullptr, nullptr);
+    REQUIRE(platform::is_valid_socket(connectionSocket));
+
     std::vector<std::string> received;
 
     {
         xtd::pipeline pipeline(xtd::pipe_options{.allocator = mode});
         xtd::pipe_writer writer = xtd::pipe_writer(pipeline);
-        std::thread copier = xtd::pipe_utils::threaded_copy_from_socket(connectionFd, writer, 3);
+        std::thread copier = xtd::pipe_utils::threaded_copy_from(platform::socket_reader{connectionSocket}, writer, 3);
         
         xtd::pipe_reader reader = xtd::pipe_reader(pipeline);
         while (const xtd::read_result result = reader.read())
@@ -1627,8 +1655,8 @@ TEST_CASE_METHOD(PipelineTests, "Utility: threaded_copy_from_socket copies split
         copier.join();
         client.join();
 
-        ::close(connectionFd);
-        ::close(listenFd);
+        (void)platform::close_socket(connectionSocket);
+        (void)platform::close_socket(listenSocket);
     }
 
     REQUIRE(received.size() == lines.size());
@@ -2224,53 +2252,32 @@ TEST_CASE_METHOD(PipelineTests, "pipeline: full writer does not busy-spin with e
         }
     );
 
-    clockid_t writer_clock{};
-    const int clock_id_result =
-        pthread_getcpuclockid(writer_thread.native_handle(), &writer_clock);
-
-    if (clock_id_result != 0) {
-        writer_thread.request_stop();
-        reader.complete();
-        writer_thread.join();
-    }
-
-    REQUIRE(clock_id_result == 0);
-
     const xtd::read_result result = reader.read();
     const xtd::segmented_byte_view buffer = result.buffer();
 
     CHECK(buffer.size() == 128);
     CHECK_FALSE(result.completed());
 
-    timespec cpu_before{};
-    timespec cpu_after{};
+    const auto cpu_before = xtd::platform::thread_cpu_time(writer_thread.native_handle());
 
-    const int before_result = clock_gettime(writer_clock, &cpu_before);
-
-    if (before_result == 0) {
+    if (cpu_before) {
         std::this_thread::sleep_for(500ms);
     }
 
-    const int after_result =
-        before_result == 0
-            ? clock_gettime(writer_clock, &cpu_after)
-            : -1;
+    const auto cpu_after =
+        cpu_before
+            ? xtd::platform::thread_cpu_time(writer_thread.native_handle())
+            : std::nullopt;
 
     writer_thread.request_stop();
     reader.complete();
     writer_thread.join();
 
-    REQUIRE(before_result == 0);
-    REQUIRE(after_result == 0);
+    if (!cpu_before || !cpu_after) {
+        SKIP("per-thread CPU time is not available on this platform");
+    }
 
-    const auto to_nanoseconds = [](const timespec& value)
-    {
-        return std::chrono::seconds(value.tv_sec)
-            + std::chrono::nanoseconds(value.tv_nsec);
-    };
-
-    const auto writer_cpu_time =
-        to_nanoseconds(cpu_after) - to_nanoseconds(cpu_before);
+    const auto writer_cpu_time = *cpu_after - *cpu_before;
 
     INFO("Writer CPU time: "
          << std::chrono::duration_cast<std::chrono::milliseconds>(
@@ -2645,7 +2652,27 @@ inline void test_data_trivially_copyable::print() const
     );
 }
 
-TEST_CASE_METHOD(PipelineTests, "Use /dev/urandom as stream source to test trivially copyable struct serialization and deserialization", "[pipeline]")
+// Portable replacements for /dev/urandom and /dev/zero: an in-memory binary stream large
+// enough to feed every struct consumed by test_data_trivially_copyable::test().
+inline std::istringstream make_byte_stream(bool random_bytes)
+{
+    constexpr std::size_t byte_count = 1'000 * sizeof(test_data_trivially_copyable);
+    std::string bytes(byte_count, '\0');
+
+    if (random_bytes) {
+        std::random_device seed_source;
+        std::mt19937_64 engine{(static_cast<std::uint64_t>(seed_source()) << 32) | seed_source()};
+        std::uniform_int_distribution<int> distribution{0, 255};
+
+        for (char& byte : bytes) {
+            byte = static_cast<char>(static_cast<unsigned char>(distribution(engine)));
+        }
+    }
+
+    return std::istringstream{std::move(bytes), std::ios::in | std::ios::binary};
+}
+
+TEST_CASE_METHOD(PipelineTests, "Use a random byte stream as source to test trivially copyable struct serialization and deserialization", "[pipeline]")
 {
     const auto mode = GENERATE(
         xtd::allocator_kind::arena_pool_resource,
@@ -2655,13 +2682,12 @@ TEST_CASE_METHOD(PipelineTests, "Use /dev/urandom as stream source to test trivi
 
     CAPTURE(mode);
 
-    std::ifstream random("/dev/urandom", std::ios::binary);
-    REQUIRE(random.is_open());
+    std::istringstream random = make_byte_stream(true);
     test_data_trivially_copyable::test(random, mode);
 }
 
 
-TEST_CASE_METHOD(PipelineTests, "Use /dev/zero as stream source to test trivially copyable struct serialization and deserialization", "[pipeline]")
+TEST_CASE_METHOD(PipelineTests, "Use a zero byte stream as source to test trivially copyable struct serialization and deserialization", "[pipeline]")
 {
     const auto mode = GENERATE(
         xtd::allocator_kind::arena_pool_resource,
@@ -2671,8 +2697,7 @@ TEST_CASE_METHOD(PipelineTests, "Use /dev/zero as stream source to test triviall
 
     CAPTURE(mode);
 
-    std::ifstream zero("/dev/zero", std::ios::binary);
-    REQUIRE(zero.is_open());
+    std::istringstream zero = make_byte_stream(false);
     test_data_trivially_copyable::test(zero, mode);
 }
 

@@ -4,7 +4,7 @@
 #include <barrier>
 
 #include "../third_party/catch2/catch_amalgamated.hpp"
-#include "cache/concurrent_cache.h"
+#include <xtd/concurrent_cache.h>
 
 struct ConcurrentCacheTests {};
 
@@ -195,15 +195,10 @@ TEST_CASE_METHOD(ConcurrentCacheTests, "concurrent_cache propagates loader failu
     for (const auto& error : errors) {
         REQUIRE(error);
 
-        try {
-            std::rethrow_exception(error);
-            FAIL("expected get_or_create to throw");
-        }
-        catch (const std::runtime_error& exception) {
-            CHECK(
-                std::string_view{exception.what()} ==
-                "load failed");
-        }
+        CHECK_THROWS_MATCHES(
+            std::rethrow_exception(error),
+            std::runtime_error,
+            Catch::Matchers::Message("load failed"));
     }
 
     // The failed in-flight state must have been removed,

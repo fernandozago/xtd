@@ -3,7 +3,7 @@
 #include <print>
 #include <string>
 
-#include "pipeline/pipeline.h"
+#include <xtd/pipelines.h>
 
 std::future<void> start_stdin_reader(xtd::pipeline& pipeline);
 void consume(xtd::pipeline& pipeline);

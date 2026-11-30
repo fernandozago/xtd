@@ -1,6 +1,16 @@
 #ifndef XTD_CONCURRENT_CACHE_H
 #define XTD_CONCURRENT_CACHE_H
 
+// =============================================================================
+// xtd/concurrent_cache.h - sharded, thread-safe key/value cache
+//
+//   xtd::concurrent_cache<K, V, Hash, KeyEqual, Clock>
+//     TTL expiration, stampede-protected get_or_create, shared_ptr<const V> values.
+//
+// Dependencies: C++23 standard library only.
+// Documentation: docs/concurrent_cache.md
+// =============================================================================
+
 #include <cassert>
 #include <chrono>
 #include <concepts>
@@ -139,7 +149,6 @@ private:
         lookup_status status;
         cache_value_t value;
     };
-
 
     [[nodiscard]]
     lookup_result internal_fast_get(const key_t& key, shard_t& selected) const
@@ -422,4 +431,4 @@ public:
 
 }
 
-#endif
+#endif // XTD_CONCURRENT_CACHE_H

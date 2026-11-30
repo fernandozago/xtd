@@ -3,7 +3,7 @@
 
 #include "../third_party/catch2/catch_amalgamated.hpp"
 
-#include "pipeline/position.h"
+#include <xtd/pipelines.h>
 
 struct PositionTests {};
 

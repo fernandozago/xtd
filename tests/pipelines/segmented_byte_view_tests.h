@@ -3,7 +3,7 @@
 
 #include "../third_party/catch2/catch_amalgamated.hpp"
 
-#include "pipeline/segmented_byte_view.h"
+#include <xtd/pipelines.h>
 
 namespace xtd {
     class test_helper_segmented_byte_view {

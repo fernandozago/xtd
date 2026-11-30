@@ -4,7 +4,7 @@
 #include <thread>
 #include <future>
 
-#include "channel/channel.h"
+#include <xtd/channel.h>
 
 using namespace std::chrono_literals;
 

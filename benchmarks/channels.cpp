@@ -6,7 +6,7 @@
 #include <thread>
 #include <cassert>
 #include <print>
-#include "channel/channel.h"
+#include <xtd/channel.h>
 #include "utils/utils.h"
 
 using namespace std::chrono_literals;

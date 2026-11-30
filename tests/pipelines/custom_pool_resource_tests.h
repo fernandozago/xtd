@@ -3,10 +3,7 @@
 #define XTD_ALLOW_EXPERIMENTAL
 #include "../third_party/catch2/catch_amalgamated.hpp"
 
-#include "pipeline/custom_allocators/arena_pool_resource.h"
-#include "pipeline/custom_allocators/fixed_pool_resource.h"
-#include "pipeline/data_segment.h"
-#include "pipeline/pipeline_impl.h"
+#include <xtd/pipelines.h>
 
 namespace xtd_custom_pool_resource_tests {
 

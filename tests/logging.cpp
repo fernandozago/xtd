@@ -1,15 +1,14 @@
 #include "third_party/catch2/catch_amalgamated.hpp"
 
-#include "logging/log_message.h"
-#include "logging/logging.h"
-#include "logging/sinks/log_sink.h"
-#include "logging/sinks/otel_sink.h"
-#include "logging/sinks/sinks_opts.h"
+#include <xtd/logging.h>
+#include <xtd/platform.h>
 
 #include <cstdio>
+#include <functional>
 #include <source_location>
 #include <string>
-#include <unistd.h>
+#include <system_error>
+#include <vector>
 
 //#define DEBUG_TEST
 
@@ -91,11 +90,11 @@ namespace xtd_logging_tests {
             std::optional<std::system_error>{{EPERM, std::generic_category(), "some generic error"}}
         );
 
-        int fds[2];
-        REQUIRE(::pipe(fds) == 0);
+        xtd::platform::file_descriptor fds[2];
+        REQUIRE(xtd::platform::fd_pipe(fds) == 0);
 
-        const int read_fd  = fds[0];
-        const int write_fd = fds[1];
+        const xtd::platform::file_descriptor read_fd  = fds[0];
+        const xtd::platform::file_descriptor write_fd = fds[1];
 
         {
             xtd::logger _logger;
@@ -122,14 +121,14 @@ namespace xtd_logging_tests {
         
         if (!flush_on_write) {
             //force flush on exit when log_sink not flushing on write
-            ::fsync(write_fd);
+            (void)xtd::platform::fd_sync(write_fd);
         }
 
         // sinks does not own the fd`s
-        ::close(write_fd);
+        (void)xtd::platform::fd_close(write_fd);
 
         char buffer[4096] {};
-        const auto size = ::read(read_fd, buffer, sizeof(buffer) - 1);
+        const auto size = xtd::platform::fd_read(read_fd, buffer, sizeof(buffer) - 1);
 
         REQUIRE(size >= 0);
 
@@ -138,7 +137,7 @@ namespace xtd_logging_tests {
             static_cast<std::size_t>(size)
         );
 
-        ::close(read_fd);
+        (void)xtd::platform::fd_close(read_fd);
 
         CAPTURE(level);
         CAPTURE(use_colors);
@@ -146,11 +145,15 @@ namespace xtd_logging_tests {
         CAPTURE(flush_on_write);
         CAPTURE(exception);
         CHECK(output.find(std::format("teste {}\n", value)) != std::string::npos);
-        CHECK(output.find("<tests/logging.cpp:") != std::string::npos);
+        // std::source_location::file_name() is compiler/build dependent: it may be relative
+        // ("tests/logging.cpp") or absolute, with '/' or '\' separators.
+        CHECK(output.find("logging.cpp:") != std::string::npos);
         if (exception) {
             CHECK(output.find("-> [Exception]") != std::string::npos);
             CHECK(output.find("system_error") != std::string::npos);
-            CHECK(output.find("some generic error: Operation not permitted") != std::string::npos);
+            // The errno description text is implementation defined (e.g. "Operation not permitted"
+            // on glibc, "operation not permitted" on MSVC), so only the prefix is checked.
+            CHECK(output.find("some generic error: ") != std::string::npos);
         }
 
         CHECK(output.find(LoggingTests::get_plain_level_strings(level)) != std::string::npos);

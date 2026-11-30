@@ -1,52 +1,70 @@
 #pragma once
 
-#include <arpa/inet.h>
-#include <poll.h>
+// -----------------------------------------------------------------------------
+// Portable single-threaded TCP chat server.
+//
+// Readiness is multiplexed with poll() on POSIX and WSAPoll() on Windows (both
+// exposed through xtd::platform::poll_sockets). Console input is not a socket
+// on Windows, so "press Enter to stop" is detected by a small helper thread
+// instead of being part of the poll set.
+// -----------------------------------------------------------------------------
+
+#include <algorithm>
+#include <array>
+#include <atomic>
+#include <execution>
+#include <format>
+#include <iostream>
+#include <memory>
+#include <mutex>
 #include <string>
 #include <string_view>
-#include <sys/epoll.h>
-#include <sys/socket.h>
-#include <unistd.h>
+#include <system_error>
+#include <thread>
 #include <unordered_map>
 #include <utility>
-#include <execution>
+#include <vector>
 
 #include "connection_handler.h"
-#include "logging/logging.h"
+#include <xtd/logging.h>
+#include <xtd/platform.h>
 
-const constinit int EPOLL_MAX_LISTEN_BACKLOG = 16;
-const constinit int EPOLL_MAX_EVENTS = 256;
-const constinit int EPOLL_MAX_SEND_TIMEOUT_MS = 100;
-const constinit std::size_t EPOLL_MAX_BUFFER_SIZE = 4096;
+inline constexpr int         SERVER_MAX_LISTEN_BACKLOG  = 16;
+inline constexpr int         SERVER_POLL_INTERVAL_MS    = 200;
+inline constexpr int         SERVER_MAX_SEND_TIMEOUT_MS = 100;
+inline constexpr std::size_t SERVER_MAX_BUFFER_SIZE     = 4096;
 
 class server {
 private:
+    using socket_handle = xtd::platform::socket_handle;
+
+    struct connection_data
+    {
+        int id = 0;
+        std::atomic<socket_handle> socket{xtd::platform::invalid_socket};
+        mutable std::mutex m_connection_mutex;
+        std::unique_ptr<connection_handler<server>> m_connection;
+    };
+    using client_ptr = std::shared_ptr<connection_data>;
+
     std::uint16_t m_port;
-    int m_listenFd{-1};
-    int m_epollFd{-1};
+    socket_handle m_listen_socket{xtd::platform::invalid_socket};
+
     std::mutex m_clients_mutex;
-    std::array<char, EPOLL_MAX_BUFFER_SIZE> m_epoll_buffer{};
+    std::unordered_map<int, client_ptr> m_clients;
+    int m_next_client_id = 1;
+
+    std::array<char, SERVER_MAX_BUFFER_SIZE> m_receive_buffer{};
+
+    // Shared with the (detached) console watcher so it can outlive the server safely.
+    std::shared_ptr<std::atomic_bool> m_stop_requested = std::make_shared<std::atomic_bool>(false);
+
+    friend connection_handler<server>;
 
 public:
     explicit server(std::uint16_t port) : m_port(port) {
         try {
-            m_listenFd = create_listen_socket();
-            m_epollFd = ::epoll_create1(EPOLL_CLOEXEC);
-            if (m_epollFd < 0) {
-                std::system_error err(errno, std::generic_category(), "failed to create epoll");
-                xtd::LOG_ERROR_EX(err, "failed to create epoll");
-                throw err;
-            }
-            if (!add_to_epoll(m_listenFd, EPOLLIN)) {
-                std::system_error err(errno, std::generic_category(), "failed to add listen socket to epoll");
-                xtd::LOG_ERROR_EX(err, "failed to add listen socket to epoll");
-                throw err;
-            }
-            if (!add_to_epoll(STDIN_FILENO, EPOLLIN)) {
-                std::system_error err(errno, std::generic_category(), "failed to add stdin to epoll");
-                xtd::LOG_ERROR_EX(err, "failed to add stdin to epoll");
-                throw err;
-            }
+            m_listen_socket = create_listen_socket();
         } catch (...) {
             cleanup();
             throw;
@@ -62,38 +80,54 @@ public:
         xtd::LOG_INFO("Server is listening on port: {}", m_port);
         xtd::LOG_INFO("Press Enter to stop the server.");
 
-        std::array<epoll_event, EPOLL_MAX_EVENTS> events{};
-        while(true) {
-            const int count = retry([&] {
-                return ::epoll_wait(m_epollFd, events.data(), events.size(), -1);
-            });
+        start_console_watcher();
+
+        std::vector<xtd::platform::poll_descriptor> descriptors;
+        std::vector<int> client_ids;
+
+        while (!m_stop_requested->load()) {
+            build_poll_set(descriptors, client_ids);
+
+            const int count = xtd::platform::poll_sockets(descriptors.data(), descriptors.size(), SERVER_POLL_INTERVAL_MS);
+
             if (count < 0) {
-                xtd::LOG_ERROR("epoll_wait failed (errno: {})", errno);
-                throw std::system_error(errno, std::generic_category(), "epoll_wait failed");
+                if (xtd::platform::is_interrupted(xtd::platform::last_socket_error())) {
+                    continue;
+                }
+
+                const std::system_error err = xtd::platform::socket_error("poll failed");
+                xtd::LOG_ERROR_EX(err, "poll failed");
+                throw err;
             }
 
-            xtd::LOG_INFO("epoll_wait returned {} events", count);
+            if (count == 0) {
+                continue;
+            }
 
-            for (int i = 0; i < count; ++i) {
-                const auto& event = events[i];
+            xtd::LOG_TRACE("poll returned {} ready descriptors", count);
 
-                xtd::LOG_INFO("processing event for fd {}: events = {} ({})", event.data.fd, event.events, epoll_events_to_string(event.events));
+            if (descriptors[0].revents != 0) {
+                handle_incoming_connections();
+            }
 
-                if (event.data.fd == m_listenFd) {
-                    handle_incoming_connections();
-                } else if (event.data.fd == STDIN_FILENO) {
-                    if (enter_pressed()) {
-                        broadcast("[📣: I'm shutting down... Bye! 👋]\n");
-                        return;
-                    }
-                } else {
-                    process_client_event(event);
+            for (std::size_t i = 1; i < descriptors.size(); ++i) {
+                if (descriptors[i].revents == 0) {
+                    continue;
                 }
+
+                const int client_id = client_ids[i - 1];
+                xtd::LOG_TRACE("processing event for client #{}: revents = {}", client_id, poll_events_to_string(descriptors[i].revents));
+                process_client_event(client_id, descriptors[i].revents);
             }
         }
+
+        broadcast("[📣: I'm shutting down... Bye! 👋]\n");
     }
 
 private:
+    // -------------------------------------------------------------------------
+    // API used by connection_handler<server>
+    // -------------------------------------------------------------------------
     void reply(const int client_id, std::string_view message) noexcept
     {
         if (auto client = find_client(client_id); client && !send_data(*client, message)) {
@@ -107,7 +141,7 @@ private:
         {
             std::scoped_lock lock(m_clients_mutex);
             clients.reserve(m_clients.size());
-            for (const auto& [fd, client] : m_clients) {
+            for (const auto& [id, client] : m_clients) {
                 clients.emplace_back(client);
             }
         }
@@ -116,61 +150,76 @@ private:
             [&](const client_ptr& client)
             {
                 if (!send_data(*client, message))
-                    disconnect_client(client->fd.load());
+                    disconnect_client(client->id);
             }
         );
-
     }
 
     void user_quit(int client_id) noexcept
     {
         if (auto client = find_client(client_id)) {
             std::scoped_lock lock(client->m_connection_mutex);
-            if (const int fd = client->fd.load(); fd >= 0)
-                ::shutdown(fd, SHUT_RDWR);
+            if (const socket_handle socket = client->socket.load(); xtd::platform::is_valid_socket(socket))
+                (void)xtd::platform::shutdown_socket(socket, xtd::platform::shutdown_mode::both);
         }
     }
 
-    friend connection_handler<server>;
-    struct connection_data 
+    // -------------------------------------------------------------------------
+    // Event loop helpers
+    // -------------------------------------------------------------------------
+    void start_console_watcher()
     {
-        std::atomic<int> fd{-1};
-        mutable std::mutex m_connection_mutex;
-        std::unique_ptr<connection_handler<server>> m_connection;
-    };
-    using client_ptr = std::shared_ptr<connection_data>;
-
-    std::unordered_map<int, client_ptr> m_clients;
-
-    template<class F>
-    static auto retry(F&& operation) -> decltype(operation()) {
-        auto result = operation();
-        while (result < 0 && errno == EINTR)  {
-            result = operation();
-        }
-        return result;
+        // std::getline cannot be interrupted portably, so the watcher is detached and only
+        // touches state it shares ownership of. It ends as soon as Enter is pressed or stdin closes.
+        std::thread([stop = m_stop_requested] {
+            std::string line;
+            std::getline(std::cin, line);
+            stop->store(true);
+        }).detach();
     }
 
-    static std::string epoll_events_to_string(std::uint32_t events)
+    void build_poll_set(std::vector<xtd::platform::poll_descriptor>& descriptors, std::vector<int>& client_ids)
+    {
+        descriptors.clear();
+        client_ids.clear();
+
+        xtd::platform::poll_descriptor listen{};
+        listen.fd     = m_listen_socket;
+        listen.events = POLLIN;
+        descriptors.push_back(listen);
+
+        std::scoped_lock lock(m_clients_mutex);
+        for (const auto& [id, client] : m_clients) {
+            const socket_handle socket = client->socket.load();
+            if (!xtd::platform::is_valid_socket(socket)) {
+                continue;
+            }
+
+            xtd::platform::poll_descriptor descriptor{};
+            descriptor.fd     = socket;
+            descriptor.events = POLLIN;
+            descriptors.push_back(descriptor);
+            client_ids.push_back(id);
+        }
+    }
+
+    static std::string poll_events_to_string(short events)
     {
         struct event_flag {
-            std::uint32_t mask;
+            short mask;
             const char* name;
         };
 
-        constexpr std::array<event_flag, 8> flags{{
-            {EPOLLIN, "EPOLLIN"},
-            {EPOLLOUT, "EPOLLOUT"},
-            {EPOLLERR, "EPOLLERR"},
-            {EPOLLHUP, "EPOLLHUP"},
-            {EPOLLRDHUP, "EPOLLRDHUP"},
-            {EPOLLPRI, "EPOLLPRI"},
-            {EPOLLET, "EPOLLET"},
-            {EPOLLONESHOT, "EPOLLONESHOT"},
+        constexpr std::array<event_flag, 5> flags{{
+            {POLLIN,   "POLLIN"},
+            {POLLOUT,  "POLLOUT"},
+            {POLLERR,  "POLLERR"},
+            {POLLHUP,  "POLLHUP"},
+            {POLLNVAL, "POLLNVAL"},
         }};
 
         std::string result;
-        std::uint32_t remaining = events;
+        unsigned remaining = static_cast<unsigned short>(events);
 
         for (const event_flag& flag : flags)
         {
@@ -183,7 +232,7 @@ private:
             }
 
             result += flag.name;
-            remaining &= ~flag.mask;
+            remaining &= ~static_cast<unsigned>(static_cast<unsigned short>(flag.mask));
         }
 
         if (remaining != 0 || result.empty()) {
@@ -196,19 +245,18 @@ private:
         return result;
     }
 
-    int create_listen_socket() const {
-        const int fd = ::socket(AF_INET, SOCK_STREAM | SOCK_NONBLOCK | SOCK_CLOEXEC, 0);
-        if (fd < 0) {
-            const std::system_error err(errno, std::generic_category(), "failed to create listen socket");
+    socket_handle create_listen_socket() const {
+        const socket_handle socket = xtd::platform::open_socket(AF_INET, SOCK_STREAM);
+        if (!xtd::platform::is_valid_socket(socket)) {
+            const std::system_error err = xtd::platform::socket_error("failed to create listen socket");
             xtd::LOG_ERROR_EX(err, "failed to create listen socket");
             throw err;
         }
 
         try {
-            const int reuse = 1;
-            if (::setsockopt(fd, SOL_SOCKET, SO_REUSEADDR, &reuse, sizeof(reuse)) < 0) {
-                const std::system_error err(errno, std::generic_category(), "failed to set SO_REUSEADDR");
-                xtd::LOG_ERROR_EX(err, "failed to set SO_REUSEADDR");
+            if (!xtd::platform::set_reuse_address(socket)) {
+                const std::system_error err = xtd::platform::socket_error("failed to set address reuse");
+                xtd::LOG_ERROR_EX(err, "failed to set address reuse");
                 throw err;
             }
 
@@ -217,73 +265,73 @@ private:
             address.sin_addr.s_addr = htonl(INADDR_ANY);
             address.sin_port = htons(m_port);
 
-            if (::bind(fd, reinterpret_cast<const sockaddr*>(&address), sizeof(address)) < 0) {
-                const std::system_error err(errno, std::generic_category(), "failed to bind on port " + std::to_string(m_port));
+            if (::bind(socket, reinterpret_cast<const sockaddr*>(&address), sizeof(address)) != 0) {
+                const std::system_error err = xtd::platform::socket_error("failed to bind");
                 xtd::LOG_ERROR_EX(err, "failed to bind on port {}", m_port);
                 throw err;
             }
-            if (::listen(fd, EPOLL_MAX_LISTEN_BACKLOG) < 0) {
-                const std::system_error err(errno, std::generic_category(), "failed to listen");
+
+            if (::listen(socket, SERVER_MAX_LISTEN_BACKLOG) != 0) {
+                const std::system_error err = xtd::platform::socket_error("failed to listen");
                 xtd::LOG_ERROR_EX(err, "failed to listen");
                 throw err;
             }
-            return fd;
+
+            if (!xtd::platform::set_non_blocking(socket, true)) {
+                const std::system_error err = xtd::platform::socket_error("failed to make listen socket non-blocking");
+                xtd::LOG_ERROR_EX(err, "failed to make listen socket non-blocking");
+                throw err;
+            }
+
+            return socket;
         } catch (...) {
-            ::close(fd);
+            (void)xtd::platform::close_socket(socket);
             throw;
         }
     }
 
-    bool add_to_epoll(int fd, std::uint32_t flags) const {
-        epoll_event event{};
-        event.events = flags;
-        event.data.fd = fd;
-        if (::epoll_ctl(m_epollFd, EPOLL_CTL_ADD, fd, &event) < 0) {
-            xtd::LOG_ERROR("failed to add descriptor {} to epoll (errno: {})", fd, errno);
-            return false;
-        }
-        xtd::LOG_INFO("added fd {} to epoll with flags: {} ({})", fd, flags, epoll_events_to_string(flags));
-        return true;
-    }
-
     void handle_incoming_connections() {
-        while(true) {
-            const int fd = retry([&] {
-                return ::accept4(m_listenFd, nullptr, nullptr, SOCK_NONBLOCK | SOCK_CLOEXEC);
-            });
-            xtd::LOG_INFO("accept4 returned fd: {}", fd);
+        while (true) {
+            const socket_handle socket = ::accept(m_listen_socket, nullptr, nullptr);
 
-            if (fd < 0) {
-                if (errno == EAGAIN || errno == EWOULDBLOCK) return;
-                const std::system_error err(errno, std::generic_category(), "failed to accept connection");
+            if (!xtd::platform::is_valid_socket(socket)) {
+                const int error = xtd::platform::last_socket_error();
+
+                if (xtd::platform::is_interrupted(error)) continue;
+                if (xtd::platform::is_would_block(error)) return;
+
+                const std::system_error err{error, std::system_category(), "failed to accept connection"};
                 xtd::LOG_ERROR_EX(err, "failed to accept connection");
                 throw err;
             }
 
+            if (!xtd::platform::set_non_blocking(socket, true)) {
+                xtd::LOG_ERROR("failed to make client socket non-blocking; dropping connection");
+                (void)xtd::platform::close_socket(socket);
+                continue;
+            }
+
             try {
-                if (!start_connection_handler(fd)) {
-                    continue;
+                if (const int client_id = start_connection_handler(socket); client_id > 0) {
+                    xtd::LOG_INFO("accepted client #{}", client_id);
                 }
-                xtd::LOG_INFO("accepted client fd: {}", fd);
             } catch (const std::exception& ex) {
                 xtd::LOG_ERROR_EX(ex, "failed to start connection");
             }
         }
     }
 
-    bool start_connection_handler(int fd)
+    // Registers the client and starts its handler. Returns the client id, or 0 on failure.
+    int start_connection_handler(socket_handle socket)
     {
         auto client = std::make_shared<connection_data>();
-        client->fd = fd;
+        client->socket = socket;
 
         try
         {
             std::scoped_lock lock(m_clients_mutex);
-            if (!m_clients.emplace(fd, client).second) {
-                xtd::LOG_WARN("connection already registered for fd {}; ignoring duplicate accept", fd);
-                close_connection(*client);
-                return false;
-            }
+            client->id = m_next_client_id++;
+            m_clients.emplace(client->id, client);
         }
         catch (...)
         {
@@ -293,63 +341,71 @@ private:
 
         try
         {
-            client->m_connection = std::make_unique<connection_handler<server>>(fd, *this);
-            if (!add_to_epoll(fd, EPOLLIN | EPOLLRDHUP | EPOLLERR | EPOLLHUP)) {
-                xtd::LOG_ERROR("failed to register client fd {} with epoll; disconnecting client", fd);
-                disconnect_client(fd);
-                return false;
-            }
-            return true;
+            client->m_connection = std::make_unique<connection_handler<server>>(client->id, *this);
+            return client->id;
         }
         catch (...) {
-            disconnect_client(fd);
-            return false;
+            disconnect_client(client->id);
+            return 0;
         }
     }
 
-    void process_client_event(const epoll_event& event)
+    void process_client_event(int client_id, short revents)
     {
-        auto client = find_client(event.data.fd);
+        auto client = find_client(client_id);
         if (!client) return;
 
         try {
-            const bool alive = !(event.events & EPOLLIN) || receive_data(*client);
-            if (alive && !(event.events & (EPOLLERR | EPOLLHUP | EPOLLRDHUP))) return;
+            const bool readable = (revents & POLLIN) != 0;
+            const bool failed   = (revents & (POLLERR | POLLHUP | POLLNVAL)) != 0;
+
+            // Drain pending data first: a peer that sends and then closes reports POLLIN|POLLHUP.
+            const bool alive = !readable || receive_data(*client);
+            if (alive && !failed) return;
         }
         catch (const std::exception& ex) {
-            xtd::LOG_ERROR_EX(ex, "client fd {}", event.data.fd);
+            xtd::LOG_ERROR_EX(ex, "client #{}", client_id);
         }
-        
-        disconnect_client(event.data.fd);
+
+        disconnect_client(client_id);
     }
 
-    client_ptr find_client(int fd) {
+    client_ptr find_client(int client_id) {
         std::scoped_lock lock(m_clients_mutex);
-        const auto it = m_clients.find(fd);
+        const auto it = m_clients.find(client_id);
         return it == m_clients.end() ? nullptr : it->second;
     }
 
     bool receive_data(const connection_data& client) {
-        while(true) {
-            const int fd = client.fd.load();
-            if (fd < 0) return false;
+        while (true) {
+            const socket_handle socket = client.socket.load();
+            if (!xtd::platform::is_valid_socket(socket)) return false;
 
-            const ssize_t size = retry([&] {
-                return ::recv(fd, m_epoll_buffer.data(), m_epoll_buffer.size(), 0);
-            });
+            const xtd::platform::socket_io_result size =
+                xtd::platform::socket_receive(socket, m_receive_buffer.data(), m_receive_buffer.size());
 
             if (size > 0) {
-                client.m_connection->receive_data(reinterpret_cast<std::byte*>(m_epoll_buffer.data()), static_cast<std::size_t>(size));
-                xtd::LOG_INFO("recv returned {} bytes for client fd {}", size, fd);
-            } else if (size == 0) {
-                return false;
-            } else if (errno == EAGAIN || errno == EWOULDBLOCK) {
-                xtd::LOG_INFO("client fd {} would block on receive, waiting for writable", fd);
-                return true;
-            } else {
-                xtd::LOG_ERROR("failed to receive from client for fd {} (errno: {}); disconnecting client", fd, errno);
+                client.m_connection->receive_data(reinterpret_cast<std::byte*>(m_receive_buffer.data()), static_cast<std::size_t>(size));
+                xtd::LOG_TRACE("received {} bytes from client #{}", size, client.id);
+                continue;
+            }
+
+            if (size == 0) {
                 return false;
             }
+
+            const int error = xtd::platform::last_socket_error();
+
+            if (xtd::platform::is_interrupted(error)) {
+                continue;
+            }
+
+            if (xtd::platform::is_would_block(error)) {
+                return true;
+            }
+
+            xtd::LOG_ERROR("failed to receive from client #{} (error: {}); disconnecting client", client.id, error);
+            return false;
         }
     }
 
@@ -358,83 +414,81 @@ private:
     {
         std::scoped_lock lock(client.m_connection_mutex);
 
-        const int fd = client.fd.load();
-        if (fd < 0) return false;
+        const socket_handle socket = client.socket.load();
+        if (!xtd::platform::is_valid_socket(socket)) return false;
 
         while (!message.empty())
         {
-            const ssize_t sent = retry([&] {
-                return ::send(fd, message.data(), message.size(), MSG_NOSIGNAL);
-            });
-
-            xtd::LOG_INFO("sent {} bytes for client fd {}", sent, fd);
+            const xtd::platform::socket_io_result sent =
+                xtd::platform::socket_send(socket, message.data(), message.size());
 
             if (sent > 0) {
+                xtd::LOG_TRACE("sent {} bytes to client #{}", sent, client.id);
                 message.remove_prefix(static_cast<std::size_t>(sent));
+                continue;
             }
-            else if (sent < 0 && (errno == EAGAIN || errno == EWOULDBLOCK)) {
-                if (!wait_writable(fd)) return false;
+
+            const int error = xtd::platform::last_socket_error();
+
+            if (sent < 0 && xtd::platform::is_interrupted(error)) {
+                continue;
             }
-            else {
-                return false;
+
+            if (sent < 0 && xtd::platform::is_would_block(error)) {
+                if (!wait_writable(socket)) return false;
+                continue;
             }
+
+            return false;
         }
 
         return true;
     }
 
-    static bool wait_writable(int fd) noexcept
+    static bool wait_writable(socket_handle socket) noexcept
     {
-        pollfd event{.fd = fd, .events = POLLOUT, .revents = 0};
+        xtd::platform::poll_descriptor descriptor{};
+        descriptor.fd     = socket;
+        descriptor.events = POLLOUT;
 
-        const int result = retry([&] {
-            return ::poll(&event, 1, EPOLL_MAX_SEND_TIMEOUT_MS);
-        });
+        int result = 0;
+        do {
+            result = xtd::platform::poll_sockets(&descriptor, 1, SERVER_MAX_SEND_TIMEOUT_MS);
+        } while (result < 0 && xtd::platform::is_interrupted(xtd::platform::last_socket_error()));
 
-        return result > 0 && (event.revents & POLLOUT) && !(event.revents & (POLLERR | POLLHUP | POLLNVAL));
+        return result > 0
+            && (descriptor.revents & POLLOUT) != 0
+            && (descriptor.revents & (POLLERR | POLLHUP | POLLNVAL)) == 0;
     }
 
-    void disconnect_client(int fd)
+    void disconnect_client(int client_id)
     {
         client_ptr client;
         {
             std::scoped_lock lock(m_clients_mutex);
-            auto node = m_clients.extract(fd);
+            auto node = m_clients.extract(client_id);
             if (node.empty()) return;
             client = std::move(node.mapped());
         }
-        ::epoll_ctl(m_epollFd, EPOLL_CTL_DEL, fd, nullptr);
         close_connection(*client);
     }
 
     static void close_connection(connection_data& client)
     {
-        int fd = client.fd.exchange(-1);
-        if (fd < 0) return;
+        const socket_handle socket = client.socket.exchange(xtd::platform::invalid_socket);
+        if (!xtd::platform::is_valid_socket(socket)) return;
 
-        ::shutdown(fd, SHUT_RDWR);
+        (void)xtd::platform::shutdown_socket(socket, xtd::platform::shutdown_mode::both);
 
         {
             std::scoped_lock lock(client.m_connection_mutex);
-            ::close(fd);
+            (void)xtd::platform::close_socket(socket);
         }
 
         if (client.m_connection) {
-            xtd::LOG_INFO("client fd {} (AKA: `{}`) disconnected", fd, client.m_connection->name());
+            xtd::LOG_INFO("client #{} (AKA: `{}`) disconnected", client.id, client.m_connection->name());
             client.m_connection->close();
         }
-    }
-
-    bool enter_pressed() {
-        const ssize_t size = retry([&] {
-            return ::read(STDIN_FILENO, m_epoll_buffer.data(), m_epoll_buffer.size());
-        });
-        if (size < 0)  {
-            const std::system_error err(errno, std::generic_category(), "failed to read stdin");
-            xtd::LOG_ERROR_EX(err, "failed to read stdin");
-            throw err;
-        }
-        return size > 0 && std::find(m_epoll_buffer.begin(), m_epoll_buffer.begin() + size, '\n') != m_epoll_buffer.begin() + size;
     }
 
     void cleanup() noexcept {
@@ -445,19 +499,13 @@ private:
             clients.swap(m_clients);
         }
 
-        for (auto& [fd, client] : clients) {
-            xtd::LOG_INFO("closing client fd {} (AKA: `{}`)", fd, client->m_connection ? client->m_connection->name() : "unknown");
-            if (m_epollFd >= 0)  {
-                ::epoll_ctl(m_epollFd, EPOLL_CTL_DEL, fd, nullptr);
-            }
+        for (auto& [id, client] : clients) {
+            xtd::LOG_INFO("closing client #{} (AKA: `{}`)", id, client->m_connection ? client->m_connection->name() : "unknown");
             close_connection(*client);
         }
 
-        if (m_listenFd >= 0) {
-            ::close(std::exchange(m_listenFd, -1));
-        }
-        if (m_epollFd >= 0) {
-            ::close(std::exchange(m_epollFd, -1));
+        if (xtd::platform::is_valid_socket(m_listen_socket)) {
+            (void)xtd::platform::close_socket(std::exchange(m_listen_socket, xtd::platform::invalid_socket));
         }
     }
 };

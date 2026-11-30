@@ -4,7 +4,7 @@
 #include <barrier>
 #include <string>
 #include "utils/utils.h"
-#include "channel/channel.h"
+#include <xtd/channel.h>
 
 
 struct TestData {

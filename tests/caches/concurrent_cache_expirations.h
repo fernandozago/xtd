@@ -7,7 +7,7 @@
 #include <thread>
 
 #include "../third_party/catch2/catch_amalgamated.hpp"
-#include "cache/concurrent_cache.h"
+#include <xtd/concurrent_cache.h>
 
 using namespace std::chrono_literals;
 

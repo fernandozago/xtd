@@ -6,9 +6,9 @@ A header-only C++23 concurrency library in the `xtd` namespace.
 
 | Primitive | Purpose | Documentation |
 |---|---|---|
-| `xtd::channel<T>` | Thread-safe, message-oriented producer/consumer communication | [Channel API reference](src/channel/channel.md) |
-| `xtd::pipeline` | Byte-oriented streaming, incremental parsing, and backpressure | [Pipeline API reference](src/pipeline/pipeline.md) |
-| `xtd::concurrent_cache<K, V>` | Thread-safe key/value cache with TTL and stampede protection | [Concurrent Cache API reference](src/cache/concurrent_cache.md) |
+| `xtd::channel<T>` | Thread-safe, message-oriented producer/consumer communication | [Channel API reference](docs/channel.md) |
+| `xtd::pipeline` | Byte-oriented streaming, incremental parsing, and backpressure | [Pipeline API reference](docs/pipeline.md) |
+| `xtd::concurrent_cache<K, V>` | Thread-safe key/value cache with TTL and stampede protection | [Concurrent Cache API reference](docs/concurrent_cache.md) |
 
 ## Features
 
@@ -26,7 +26,7 @@ A header-only C++23 concurrency library in the `xtd` namespace.
 * Copyable and move-only value support.
 * Synchronized backlog inspection through `reader.size()`.
 
-See the complete [Channel API reference](src/channel/channel.md).
+See the complete [Channel API reference](docs/channel.md).
 
 ### Pipeline
 
@@ -45,7 +45,7 @@ See the complete [Channel API reference](src/channel/channel.md).
 * Completion semantics for both reader and writer endpoints.
 * File and socket ingestion helpers through `xtd::pipe_utils`.
 
-See the complete [Pipeline API reference](src/pipeline/pipeline.md).
+See the complete [Pipeline API reference](docs/pipeline.md).
 
 ### Concurrent Cache
 
@@ -59,7 +59,7 @@ See the complete [Pipeline API reference](src/pipeline/pipeline.md).
 * Configurable shard count for tuning contention versus memory.
 * Custom hash, equality, and clock template parameters.
 
-See the complete [Concurrent Cache API reference](src/cache/concurrent_cache.md).
+See the complete [Concurrent Cache API reference](docs/concurrent_cache.md).
 
 # Contributing
 
@@ -77,15 +77,25 @@ If this project interests you, feel free to fork it, experiment, and submit a pu
 
 ## Requirements
 
-* A C++23 compiler.
-* POSIX threads when building the threaded samples, tests, and benchmarks.
-* The repository scripts use the system default `g++`.
+* A C++23 compiler: MSVC 19.40+ (Visual Studio 2022 17.10+ / 2026), GCC 14+ or Clang 18+.
+* CMake 3.25+ (Ninja recommended).
+* Supported platforms: **Windows** (Visual Studio / MSVC) and **Linux** (GCC / Clang).
 
-The library is header-only. Add `src` to the compiler include path:
+Step-by-step build instructions for every platform are in [README.txt](README.txt).
 
 ```bash
-g++ -std=c++23 -pthread -I./src app.cpp -o app
+cmake --preset linux-gcc-release        # or: windows-msvc-release, windows-vs2026, ...
+cmake --build --preset linux-gcc-release
+ctest --preset linux-gcc-release
 ```
+
+The library is header-only. With CMake, link the `xtd::xtd` target; otherwise add `include` to the include path and write `#include <xtd/channel.h>`:
+
+```bash
+g++ -std=c++23 -pthread -I./include app.cpp -o app
+```
+
+OS-specific code lives in [`include/xtd/platform.h`](include/xtd/platform.h) (files, sockets, time, process, console and thread helpers for POSIX and Win32).
 
 ## Samples
 

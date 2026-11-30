@@ -8,8 +8,7 @@
 #include <memory_resource>
 #include <string>
 
-#include "pipeline/custom_allocators/arena_pool_resource.h"
-#include "pipeline/custom_allocators/fixed_pool_resource.h"
+#include <xtd/pipelines.h>
 #include "utils/utils.h"
 
 using namespace std::chrono_literals;

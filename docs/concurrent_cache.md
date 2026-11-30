@@ -52,7 +52,7 @@ namespace xtd {
 ### Header
 
 ```cpp
-#include "cache/concurrent_cache.h"
+#include <xtd/concurrent_cache.h>
 ```
 
 ### Public types
@@ -644,7 +644,7 @@ xtd::concurrent_cache<
 ### Basic insert and retrieve
 
 ```cpp
-#include "cache/concurrent_cache.h"
+#include <xtd/concurrent_cache.h>
 
 int main()
 {
@@ -664,7 +664,7 @@ int main()
 ### Lazy loading with `get_or_create`
 
 ```cpp
-#include "cache/concurrent_cache.h"
+#include <xtd/concurrent_cache.h>
 
 std::string load_from_disk(const std::string& path);
 
@@ -688,7 +688,7 @@ int main()
 ### Expiring entries
 
 ```cpp
-#include "cache/concurrent_cache.h"
+#include <xtd/concurrent_cache.h>
 
 #include <chrono>
 
@@ -715,7 +715,7 @@ int main()
 ### Multi-threaded shared lookup
 
 ```cpp
-#include "cache/concurrent_cache.h"
+#include <xtd/concurrent_cache.h>
 
 #include <thread>
 #include <vector>
@@ -749,7 +749,7 @@ int main()
 ### Caller retains value after eviction
 
 ```cpp
-#include "cache/concurrent_cache.h"
+#include <xtd/concurrent_cache.h>
 
 int main()
 {
@@ -768,7 +768,7 @@ int main()
 
 ## See also
 
-- [`tests/concurrent_cache.cpp`](../../tests/concurrent_cache.cpp)
-- [`tests/caches/concurrent_cache.h`](../../tests/caches/concurrent_cache.h)
-- [`tests/caches/concurrent_cache_expirations.h`](../../tests/caches/concurrent_cache_expirations.h)
-- [`concurrent_cache.h`](concurrent_cache.h)
+- [`tests/concurrent_cache.cpp`](../tests/concurrent_cache.cpp)
+- [`tests/caches/concurrent_cache.h`](../tests/caches/concurrent_cache.h)
+- [`tests/caches/concurrent_cache_expirations.h`](../tests/caches/concurrent_cache_expirations.h)
+- [`include/xtd/concurrent_cache.h`](../include/xtd/concurrent_cache.h)

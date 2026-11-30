@@ -10,7 +10,8 @@ BIN  := $(ROOT)/bin
 FLAGS_FILE    := $(ROOT)/compile_flags.txt
 MAKEFILE_SELF := $(lastword $(MAKEFILE_LIST))
 
-COMMON := -pthread -MMD -MP
+# The Makefile always links libcurl, so the OTEL sink uses the libcurl transport.
+COMMON := -pthread -MMD -MP -DXTD_OTEL_TRANSPORT_CURL
 
 ifneq ($(CI),)
 COMMON += -DOTEL_DEBUG_TRANSPORT

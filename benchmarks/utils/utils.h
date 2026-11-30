@@ -4,6 +4,50 @@
 #include <fstream>
 #include <iostream>
 #include <string>
+#include <thread>
+
+#include <xtd/platform.h>
+
+#ifdef XTD_PLATFORM_WINDOWS
+    #pragma comment(lib, "advapi32.lib")
+
+inline std::string read_windows_cpu_model()
+{
+    char buffer[256] = {};
+    DWORD size = sizeof(buffer);
+
+    const LSTATUS status = ::RegGetValueA(
+        HKEY_LOCAL_MACHINE,
+        "HARDWARE\\DESCRIPTION\\System\\CentralProcessor\\0",
+        "ProcessorNameString",
+        RRF_RT_REG_SZ,
+        nullptr,
+        buffer,
+        &size);
+
+    return status == ERROR_SUCCESS ? std::string{buffer} : std::string{"unknown"};
+}
+
+inline void print_machine_spec()
+{
+    xtd::platform::configure_console();
+
+    MEMORYSTATUSEX memory{};
+    memory.dwLength = sizeof(memory);
+
+    std::cout << "Machine Spec:\n";
+    std::cout << "  CPU model: " << read_windows_cpu_model() << '\n';
+    std::cout << "  Logical CPUs: " << std::thread::hardware_concurrency() << '\n';
+
+    if (::GlobalMemoryStatusEx(&memory)) {
+        std::cout << "  Memory: " << static_cast<double>(memory.ullTotalPhys) / (1024.0 * 1024.0 * 1024.0) << " GiB total\n\n";
+    }
+    else {
+        std::cout << "  Memory: unknown\n\n";
+    }
+}
+
+#else
 
 inline std::string read_first_proc_value(const char* file_path, const char* key)
 {
@@ -78,5 +122,7 @@ inline void print_machine_spec()
         std::cout << "  Memory: " << memory_kb_text << "\n\n";
     }
 }
+
+#endif // XTD_PLATFORM_WINDOWS
 
 #endif // BENCHMARKS_UTILS_UTILS_H

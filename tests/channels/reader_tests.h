@@ -4,7 +4,7 @@
 #include <latch>
 #include <thread>
 
-#include "channel/channel.h"
+#include <xtd/channel.h>
 
 using namespace std::chrono_literals;
 

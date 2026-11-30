@@ -47,8 +47,7 @@ may run concurrently.
 ## 2) Headers and public types
 
 ```cpp
-#include "pipeline/pipeline.h"
-#include "pipeline/pipe_utils.h"
+#include <xtd/pipelines.h>
 ```
 
 Cancellation support uses:
@@ -831,8 +830,9 @@ struct pipe_utils {
         pipe_writer& writer,
         std::size_t chunk_size = 4096);
 
-    static std::thread threaded_copy_from_socket(
-        int socket_fd,
+    template<byte_source Source>
+    static std::thread threaded_copy_from(
+        Source source,
         pipe_writer& writer,
         std::size_t chunk_size = 4096);
 };
@@ -852,21 +852,42 @@ Throws before starting the thread when:
 
 The worker completes the writer even if reopening the file fails.
 
-### Socket copy
+### Generic copy (`threaded_copy_from`)
 
-Starts a joinable thread that receives from a socket and writes to the pipeline.
+Starts a joinable thread that repeatedly calls a **byte source** and writes what
+it returns to the pipeline. A byte source is any move-constructible callable
+satisfying the `xtd::byte_source` concept:
+
+```cpp
+std::ptrdiff_t source(std::byte* buffer, std::size_t size);
+// > 0 : number of bytes read into buffer
+//   0 : end of stream
+// < 0 : error
+```
+
+`xtd/pipelines.h` depends only on the standard library; OS-specific sources live
+elsewhere. Sockets use `xtd::platform::socket_reader` from `xtd/platform.h`:
+
+```cpp
+#include <xtd/pipelines.h>
+#include <xtd/platform.h>
+
+std::thread copier = xtd::pipe_utils::threaded_copy_from(
+    xtd::platform::socket_reader{socket}, writer);
+```
 
 Validation:
 
-- negative descriptors throw `std::invalid_argument`;
-- zero chunk size throws `std::invalid_argument`.
+- zero chunk size throws `std::invalid_argument`;
+- `socket_reader` throws `std::invalid_argument` for `xtd::platform::invalid_socket`.
 
-The receive loop:
+The copy loop:
 
-- continues after `EINTR`;
-- stops on EOF;
-- stops on other socket errors;
+- stops when the source returns `0` (end of stream) or a negative value (error);
 - completes the writer before thread exit.
+
+`socket_reader` retries interrupted receives (`EINTR` / `WSAEINTR`) and never
+closes the socket.
 
 ### Cancellation limitation
 
@@ -1081,7 +1102,7 @@ Use explicit serialization for portable protocols.
 ### Cancellable reader loop
 
 ```cpp
-#include "pipeline/pipeline.h"
+#include <xtd/pipelines.h>
 
 #include <stop_token>
 #include <thread>
@@ -1189,15 +1210,9 @@ std::jthread producer([&](std::stop_token stop_token) {
 
 ## See also
 
-- [`tests/pipelines.cpp`](../../tests/pipelines.cpp)
-- [`tests/pipelines/pipeline_tests.h`](../../tests/pipelines/pipeline_tests.h)
-- [`tests/pipelines/segmented_byte_view_tests.h`](../../tests/pipelines/segmented_byte_view_tests.h)
-- [`tests/pipelines/fixed_buffer_pool_tests.h`](../../tests/pipelines/fixed_buffer_pool_tests.h)
-- [`tests/pipelines/position_tests.h`](../../tests/pipelines/position_tests.h)
-- [`pipeline.h`](pipeline.h)
-- [`pipe_writer.h`](pipe_writer.h)
-- [`pipe_reader.h`](pipe_reader.h)
-- [`read_result.h`](read_result.h)
-- [`segmented_byte_view.h`](segmented_byte_view.h)
-- [`position.h`](position.h)
-- [`pipe_utils.h`](pipe_utils.h)
+- [`tests/pipelines.cpp`](../tests/pipelines.cpp)
+- [`tests/pipelines/pipeline_tests.h`](../tests/pipelines/pipeline_tests.h)
+- [`tests/pipelines/segmented_byte_view_tests.h`](../tests/pipelines/segmented_byte_view_tests.h)
+- [`tests/pipelines/custom_pool_resource_tests.h`](../tests/pipelines/custom_pool_resource_tests.h)
+- [`tests/pipelines/position_tests.h`](../tests/pipelines/position_tests.h)
+- [`include/xtd/pipelines.h`](../include/xtd/pipelines.h)

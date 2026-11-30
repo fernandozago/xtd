@@ -4,17 +4,24 @@ A lightweight terminal-based chat server.
 
 ## Build and Run
 
+Build with CMake (see [README.txt](../README.txt)) and run `xtd_sample_chat` from `build/<preset>/bin`:
+
 ```bash
 # Uses the default port (9090)
-make run FILE=samples/chat.cpp
+build/linux-gcc-release/bin/xtd_sample_chat
 
-# Uses port 8080
+# Uses port 8080 (Windows: build\windows-msvc-release\bin\xtd_sample_chat.exe 8080)
+build/linux-gcc-release/bin/xtd_sample_chat 8080
+
+# Legacy Makefile (Linux only)
 make run FILE=samples/chat.cpp ARGS="8080"
 ```
 
+Press **Enter** in the server terminal to stop it.
+
 ## Connect
 
-Using **netcat (`nc`)**:
+Using **netcat (`nc`)** — on Windows use `ncat` (Nmap), `telnet` or PuTTY in *Raw* mode:
 
 ```bash
 nc <server-ip-address> <port>

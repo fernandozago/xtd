@@ -1,7 +1,6 @@
 #include "chat/server.h"
-#include "logging/logging.h"
-#include "logging/sinks/file_sink.h"
-#include "logging/sinks/otel_sink.h"
+#include <xtd/logging.h>
+#include <xtd/platform.h>
 #include <filesystem>
 #include <stop_token>
 #include <thread>
@@ -9,11 +8,11 @@
 /*
  Simple chat server
  
- Build and run:
-  make run FILE=samples/chat.cpp               #Uses default port 9090
-  make run FILE=samples/chat.cpp ARGS="8080"   #Uses port 8080
- 
- Connect using netcat (nc):
+ Build and run (see README.txt for every platform):
+  xtd_sample_chat               # Uses default port 9090
+  xtd_sample_chat 8080          # Uses port 8080
+
+ Connect using netcat (nc) or any raw TCP client (Windows: ncat, telnet, PuTTY "Raw"):
    nc <server-ip-address> <port>
  
  Inside the chat:
@@ -28,7 +27,9 @@ int main(int argc, char** argv)
 {
     try
     {
-        const std::string exe_fullpath = std::filesystem::read_symlink("/proc/self/exe").string();
+        xtd::platform::configure_console();
+
+        const std::string exe_fullpath = xtd::platform::executable_path().string();
         xtd::logger::instance().add_sink<xtd::log_sink>(xtd::log_sink_opts {
             .min_log_level = xtd::log_level::information,
         });
