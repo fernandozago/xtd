@@ -13,6 +13,7 @@
 #include <random>
 #include <sstream>
 #include <type_traits>
+#include <vector>
 
 #include <xtd/platform.h>
 
@@ -969,7 +970,7 @@ TEST_CASE_METHOD(PipelineTests, "Utility: threaded_copy_file_from_path streams f
         constexpr std::size_t chunkSize = 64 * 1024;
         std::ofstream out(path, std::ios::binary);
         REQUIRE(static_cast<bool>(out));
-        std::array<char, chunkSize> chunk;
+        std::vector<char> chunk(chunkSize);
         std::uint32_t seed = 0xC0FFEEu;
         auto next = [&seed]()
         {
