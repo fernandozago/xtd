@@ -4,12 +4,11 @@
 
 .DESCRIPTION
     Usage:
-      .\run_benchmarks.ps1 --all                      run every benchmark
+      .\run_benchmarks.ps1                            run every benchmark
       .\run_benchmarks.ps1 --lib=channels             run one benchmark
       .\run_benchmarks.ps1 --lib=channels,pipelines   run several benchmarks
 
-    PowerShell-style switches work too:
-      .\run_benchmarks.ps1 -All
+    PowerShell style works too:
       .\run_benchmarks.ps1 -Lib channels,pipelines
 
     Steps:
@@ -23,7 +22,7 @@
 #>
 
 # No param() block on purpose: the arguments are parsed by hand so that the same
-# "--all" / "--lib=a,b" syntax as run_benchmarks.sh works.
+# "--lib=a,b" syntax as run_benchmarks.sh works.
 
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
@@ -31,7 +30,7 @@ Set-StrictMode -Version Latest
 $Preset     = 'windows-benchmark'
 $Root       = $PSScriptRoot
 $ResultsDir = Join-Path $Root 'benchmarks\results\windows'
-$Usage      = 'Usage: run_benchmarks.ps1 --all | --lib=<name>[,<name>...]'
+$Usage      = 'Usage: run_benchmarks.ps1 [--lib=<name>[,<name>...]]'
 
 function Stop-WithError([string] $Message, [int] $Code = 1) {
     Write-Host "[ERROR] $Message" -ForegroundColor Red
@@ -42,7 +41,7 @@ function Show-Help {
     Write-Host 'run_benchmarks.ps1 - build and run the xtd benchmarks (Windows)'
     Write-Host ''
     Write-Host 'Usage:'
-    Write-Host '  .\run_benchmarks.ps1 --all                      run every benchmark'
+    Write-Host '  .\run_benchmarks.ps1                            run every benchmark'
     Write-Host '  .\run_benchmarks.ps1 --lib=channels             run one benchmark'
     Write-Host '  .\run_benchmarks.ps1 --lib=channels,pipelines   run several benchmarks'
     Write-Host ''
@@ -55,21 +54,16 @@ function Show-Help {
 # "-Lib a,b" as "-Lib" plus an array; flatten everything into plain tokens.
 $tokens = @(foreach ($arg in $args) { foreach ($item in @($arg)) { "$item" } })
 
-if ($tokens.Count -eq 0) {
-    Write-Host $Usage
-    exit 2
-}
-
-$runAll = $false
-$libs   = New-Object System.Collections.Generic.List[string]
-$inLib  = $false
+# No arguments: every benchmark. --lib=a,b: only the listed benchmarks.
+$libs     = New-Object System.Collections.Generic.List[string]
+$inLib    = $false
+$libGiven = $false
 
 foreach ($token in $tokens) {
     switch -Regex ($token) {
-        '^--?all$'                 { $runAll = $true; $inLib = $false; continue }
         '^--?(h|help|\?)$'         { Show-Help; exit 0 }
-        '^--?lib$'                 { $inLib = $true; continue }
-        '^--?lib=(.*)$'            { $inLib = $true
+        '^--?lib$'                 { $inLib = $true; $libGiven = $true; continue }
+        '^--?lib=(.*)$'            { $inLib = $true; $libGiven = $true
                                      $Matches[1].Split(',') | Where-Object { $_ } | ForEach-Object { $libs.Add($_) }
                                      continue }
         '^-'                       { Write-Host "Unknown option: $token"; Write-Host $Usage; exit 2 }
@@ -80,8 +74,8 @@ foreach ($token in $tokens) {
     }
 }
 
-if ($runAll -and $libs.Count -gt 0) { Stop-WithError 'use either --all or --lib=..., not both' }
-if (-not $runAll -and $libs.Count -eq 0) { Stop-WithError 'nothing to run: pass --all or --lib=<name>[,<name>...]' }
+if ($libGiven -and $libs.Count -eq 0) { Stop-WithError '--lib needs at least one name: --lib=<name>[,<name>...]' }
+$runAll = $libs.Count -eq 0
 
 # --- Validate benchmark names ----------------------------------------------------------
 $available = @(Get-ChildItem -Path (Join-Path $Root 'benchmarks') -Filter '*.cpp' -File |

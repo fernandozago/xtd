@@ -147,13 +147,13 @@ Results are stored per platform in `benchmarks/results/linux/` and `benchmarks/r
 The `run_benchmarks` scripts build in Release and run the selected benchmarks, writing the results there. They never commit or push; review and commit the results yourself:
 
 ```bash
-./run_benchmarks.sh --all                       # Linux: every benchmark
+./run_benchmarks.sh                             # Linux: every benchmark
 ./run_benchmarks.sh --lib=channels              # Linux: one benchmark
 ./run_benchmarks.sh --lib=channels,pipelines    # Linux: several benchmarks
 ```
 
 ```powershell
-.\run_benchmarks.ps1 --all                      # Windows (uses the CMake bundled with Visual Studio 2026)
+.\run_benchmarks.ps1                            # Windows (uses the CMake bundled with Visual Studio 2026)
 .\run_benchmarks.ps1 --lib=channels
 ```
 
@@ -163,9 +163,23 @@ Benchmark results are machine- and configuration-dependent. Review the machine s
 
 ## Tests and CI
 
-Channel, pipeline, and concurrent cache tests are available under [`tests`](tests).
+Channel, pipeline, concurrent cache, and logging tests are available under [`tests`](tests).
 
-Run all tests with CTest (JUnit reports are written to `build/<preset>/test-results/`):
+The `run_tests` scripts build the tests (Debug) and run all or selected suites with CTest:
+
+```bash
+./run_tests.sh                             # Linux: every suite
+./run_tests.sh --lib=channels,pipelines    # Linux: selected suites
+```
+
+```powershell
+.\run_tests.ps1                            # Windows (uses the CMake bundled with Visual Studio 2026)
+.\run_tests.ps1 --lib=channels
+```
+
+Available suites: `channels`, `concurrent_cache`, `logging`, `pipelines`. The scripts exit with a non-zero code when a test fails.
+
+Or run CTest directly for any configured preset (JUnit reports are written to `build/<preset>/test-results/`):
 
 ```bash
 ctest --preset linux-gcc-release          # or windows-msvc-release, ...

@@ -3,7 +3,7 @@
 #  run_benchmarks.sh - build and run the xtd benchmarks (Linux)
 #
 #  Usage:
-#    ./run_benchmarks.sh --all                      run every benchmark
+#    ./run_benchmarks.sh                            run every benchmark
 #    ./run_benchmarks.sh --lib=channels             run one benchmark
 #    ./run_benchmarks.sh --lib=channels,pipelines   run several benchmarks
 #
@@ -33,26 +33,25 @@ die() {
 }
 
 # --- Arguments ----------------------------------------------------------------
-run_all=0
+# No arguments: every benchmark. --lib=a,b: only the listed benchmarks.
 libs=()
-
-[[ $# -gt 0 ]] || { usage; exit 2; }
 
 for arg in "$@"; do
     case "${arg}" in
-        --all)      run_all=1 ;;
-        --lib=*)    IFS=',' read -r -a parsed <<< "${arg#--lib=}"; libs+=("${parsed[@]}") ;;
+        --lib=*)
+            IFS=',' read -r -a parsed <<< "${arg#--lib=}"
+            for name in "${parsed[@]}"; do
+                if [[ -n "${name}" ]]; then libs+=("${name}"); fi
+            done
+            (( ${#libs[@]} > 0 )) || die "--lib needs at least one name: --lib=<name>[,<name>...]"
+            ;;
         -h|--help)  usage; exit 0 ;;
         *)          echo "Unknown option: ${arg}" >&2; usage; exit 2 ;;
     esac
 done
 
-if (( run_all )) && (( ${#libs[@]} > 0 )); then
-    die "use either --all or --lib=..., not both"
-fi
-if (( ! run_all )) && (( ${#libs[@]} == 0 )); then
-    die "nothing to run: pass --all or --lib=<name>[,<name>...]"
-fi
+run_all=0
+(( ${#libs[@]} > 0 )) || run_all=1
 
 cd "${ROOT}"
 

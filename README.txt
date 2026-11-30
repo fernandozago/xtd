@@ -62,6 +62,8 @@
    CMakeLists.txt       Main build
    CMakePresets.json    Ready-made configurations for each platform/compiler
    generate-vs2026.ps1  Generates the Visual Studio 2026 solution (Windows)
+   run_tests.sh         Builds and runs the unit tests (Linux)
+   run_tests.ps1        Builds and runs the unit tests (Windows)
    run_benchmarks.sh    Runs the benchmarks (Linux)
    run_benchmarks.ps1   Runs the benchmarks (Windows)
 
@@ -260,6 +262,27 @@
  solution presets (windows-vs2026/2022), they are in bin\Debug or bin\Release.
 
  5.1 Tests
+   Easiest: the scripts in the project root. They build the tests (Debug)
+   and run the selected suites with CTest:
+
+     Linux:
+       ./run_tests.sh                             all
+       ./run_tests.sh --lib=channels              a single suite
+       ./run_tests.sh --lib=channels,pipelines    several
+
+     Windows (uses the Visual Studio 2026 CMake; no special prompt needed):
+       .\run_tests.ps1
+       .\run_tests.ps1 --lib=channels
+
+   Available suites: channels, concurrent_cache, logging, pipelines.
+   Without --lib, every suite runs and xtd_header_check is also built
+   (every header must compile on its own).
+   The scripts use the "linux-tests" and "windows-tests" presets, in their
+   own build/ folders, and exit with a non-zero code when a test fails.
+   JUnit reports: build/linux-tests/test-results/ or
+   build\windows-tests\test-results\.
+
+   Directly with CTest, for any configured preset:
        ctest --preset <preset>                      # all
        ctest --preset <preset> -R pipelines         # a single suite
        build/<preset>/bin/xtd_test_pipelines        # running it directly
@@ -290,12 +313,12 @@
    results and commit them yourself.
 
      Linux:
-       ./run_benchmarks.sh --all                      all
+       ./run_benchmarks.sh                            all
        ./run_benchmarks.sh --lib=channels             a single one
        ./run_benchmarks.sh --lib=channels,pipelines   several
 
      Windows (uses the Visual Studio 2026 CMake; no special prompt needed):
-       .\run_benchmarks.ps1 --all
+       .\run_benchmarks.ps1
        .\run_benchmarks.ps1 --lib=channels
 
    Available benchmarks: channels, concurrent_cache, memory_pools, pipelines.
