@@ -27,7 +27,8 @@ Core model:
 - values are stored as `std::shared_ptr<const value_t>` (`cache_value<T>`);
 - concurrent readers share ownership through `shared_ptr` without copying the value;
 - writes use an exclusive lock scoped to a single shard, keeping contention low;
-- reads only require a shared lock on the relevant shard;
+- read fast paths use a shared lock on the relevant shard; operations that
+  remove or publish entries take that shard's exclusive lock;
 - optional per-entry TTL controls expiration via the configured clock;
 - `get_or_create` prevents multiple threads from computing the same value at once
   (stampede protection).
@@ -65,10 +66,10 @@ xtd::concurrent_cache<key_t, value_t, hash_t, key_equal_t, clock_t>
 
 `concurrent_cache` is non-copyable and non-movable.
 
-Values are always stored and returned as `cache_value<T>`, which is
-`std::shared_ptr<const T>`. This makes it safe to hold a cached pointer after
-the entry is evicted or replaced: the underlying object lives until all callers
-release their `shared_ptr`.
+Values are stored and returned by value-producing operations as `cache_value<T>`,
+which is `std::shared_ptr<const T>`. Other operations return a status or count.
+It is safe to hold a cached pointer after the entry is erased or replaced: the
+underlying object lives until all callers release their `shared_ptr`.
 
 ## 3) `xtd::cache_entry_opts`
 
@@ -175,15 +176,23 @@ public:
     [[nodiscard]] bool                 contains(const key_t& key) const;
 
     template<typename... Args>
+    requires std::constructible_from<value_t, Args...>
     [[nodiscard]] cache_value<value_t> insert_or_assign(key_t key, cache_entry_opts options, Args&&... args);
 
     template<typename... Args>
+    requires std::constructible_from<value_t, Args...>
     [[nodiscard]] cache_value<value_t> insert_or_assign(key_t key, Args&&... args);
 
     template<typename factory_t>
+    requires requires(factory_t&& factory, const key_t& key) {
+        { std::invoke(std::forward<factory_t>(factory), key) } -> std::same_as<value_t>;
+    }
     [[nodiscard]] cache_value<value_t> get_or_create(const key_t& key, cache_entry_opts options, factory_t&& factory);
 
     template<typename factory_t>
+    requires requires(factory_t&& factory, const key_t& key) {
+        { std::invoke(std::forward<factory_t>(factory), key) } -> std::same_as<value_t>;
+    }
     [[nodiscard]] cache_value<value_t> get_or_create(const key_t& key, factory_t&& factory);
 
     [[nodiscard]] bool        erase(const key_t& key);
@@ -201,9 +210,9 @@ public:
 |---|---|---|
 | `key_t` | `std::copy_constructible` | — |
 | `value_t` | Any type | — |
-| `hash_t` | Callable `(key_t) → std::size_t` | `std::hash<key_t>` |
-| `key_equal_t` | Callable `(key_t, key_t) → bool` | `std::equal_to<key_t>` |
-| `clock_t` | `std::chrono::steady_clock`-compatible | `std::chrono::steady_clock` |
+| `hash_t` | Hash callable for a `const key_t&` | `std::hash<key_t>` |
+| `key_equal_t` | Equality predicate for keys | `std::equal_to<key_t>` |
+| `clock_t` | Clock providing `time_point`, `duration`, and static `now()` | `std::chrono::steady_clock` |
 
 The `clock_t` parameter is primarily intended for testing with a controllable
 manual clock. Production code should use the default `std::chrono::steady_clock`.
@@ -241,9 +250,12 @@ cache_value<value_t> get(const key_t& key) const;
 
 Returns the cached value for `key`, or `nullptr` on a miss or expired entry.
 
-- Acquires a **shared lock** on the relevant shard (fast path).
-- If the entry has expired, upgrades to an exclusive lock, removes it, and
-  returns `nullptr`.
+- Looks up the entry under a **shared lock**. If it has expired, rechecks under
+  an exclusive lock and returns `nullptr`.
+- In the current implementation, that cleanup recheck leaves an entry that is
+  still expired in storage; if another thread has replaced it with a live entry,
+  the recheck can remove that replacement instead. Use `purge_expired` for
+  reliable expired-entry reclamation.
 - The returned `cache_value` remains valid until all callers release it,
   regardless of subsequent cache mutations.
 
@@ -274,10 +286,12 @@ to concurrent mutation. Do not use `contains` as a synchronization gate before
 
 ```cpp
 template<typename... Args>
+requires std::constructible_from<value_t, Args...>
 [[nodiscard]]
 cache_value<value_t> insert_or_assign(key_t key, cache_entry_opts options, Args&&... args);
 
 template<typename... Args>
+requires std::constructible_from<value_t, Args...>
 [[nodiscard]]
 cache_value<value_t> insert_or_assign(key_t key, Args&&... args);
 ```
@@ -292,11 +306,11 @@ Constructs a new `value_t(args...)` and stores it under `key`.
 
 ```cpp
 // Store with no expiration.
-const auto val = cache.insert_or_assign(42, 100, "hello");
+const auto val = cache.insert_or_assign(42, std::string{"hello"});
 
 // Store with a 30-second TTL.
 using namespace std::chrono_literals;
-const auto val = cache.insert_or_assign(42, xtd::cache_entry_opts{30s}, 100, "hello");
+const auto expiring_val = cache.insert_or_assign(42, xtd::cache_entry_opts{30s}, "hello");
 ```
 
 ---
@@ -305,18 +319,27 @@ const auto val = cache.insert_or_assign(42, xtd::cache_entry_opts{30s}, 100, "he
 
 ```cpp
 template<typename factory_t>
+requires requires(factory_t&& factory, const key_t& key) {
+    { std::invoke(std::forward<factory_t>(factory), key) } -> std::same_as<value_t>;
+}
 [[nodiscard]]
 cache_value<value_t> get_or_create(const key_t& key, cache_entry_opts options, factory_t&& factory);
 
 template<typename factory_t>
+requires requires(factory_t&& factory, const key_t& key) {
+    { std::invoke(std::forward<factory_t>(factory), key) } -> std::same_as<value_t>;
+}
 [[nodiscard]]
 cache_value<value_t> get_or_create(const key_t& key, factory_t&& factory);
 ```
 
 Returns the cached value for `key` if it exists and is not expired. Otherwise,
-invokes `factory(key)` to produce the value, stores it, and returns it.
+invokes `factory(key)` outside the shard lock and publishes its value unless a
+live value has been inserted for the key while the factory ran; in that case,
+the existing value is returned.
 
-The factory signature must be:
+The factory must be invocable with `const key_t&` and return exactly `value_t`
+(not merely a convertible type):
 
 ```cpp
 value_t factory(const key_t& key);
@@ -333,8 +356,9 @@ const auto val = cache.get_or_create(key, [](const int k) {
 });
 ```
 
-If the factory throws, the exception propagates to all threads waiting on that
-key, and the entry is not stored.
+If the factory throws, the exception propagates to callers waiting on that
+factory, and its result is not published. An entry inserted separately while
+the factory runs is unaffected.
 
 ---
 
@@ -365,9 +389,10 @@ Scans all shards and removes all entries whose TTL has elapsed.
 
 Returns the number of entries removed.
 
-Expiration is lazy by default: entries are only removed on access or when
-`purge_expired` is called. Call this periodically if memory reclamation
-of stale entries is important.
+Expiration is lazy by default: expired entries are not removed merely because
+they have expired. `get_or_create` can replace an expired entry, while
+`purge_expired` removes expired entries across all shards. Call it periodically
+if memory reclamation of stale entries is important.
 
 ```cpp
 const std::size_t removed = cache.purge_expired();
@@ -417,13 +442,14 @@ An entry expires when `clock_t::now() >= insert_time + ttl`.
 
 Expiration is checked at access time:
 
-- `get` returns `nullptr` for an expired entry and removes it.
+- `get` returns `nullptr` for an expired entry; see its description above for
+  the current cleanup behavior.
 - `contains` returns `false` for an expired entry.
 - `get_or_create` treats an expired entry as a miss and re-invokes the factory.
 - `size` and `empty` exclude expired entries from their results.
 
 Expired entries are not automatically removed from storage. Use `purge_expired`
-to reclaim memory held by stale entries that have not been accessed.
+to reclaim memory held by stale entries that have not been replaced or erased.
 
 ### Custom clock
 
@@ -456,15 +482,16 @@ wasting resources and potentially overloading downstream systems.
    for the key before releasing the exclusive lock.
 2. Subsequent threads for the same key find the in-flight entry and wait on
    the same future, releasing the lock immediately.
-3. The owning thread runs the factory, stores the result, fulfills the promise,
-   and clears the in-flight entry.
-4. All waiting threads receive the same `cache_value` without executing the factory.
+3. The owning thread runs the factory, publishes its result unless a live value
+   was inserted meanwhile, fulfills the promise, and clears the in-flight entry.
+4. All waiting threads receive the same published `cache_value` without executing
+   the factory.
 
 If the factory throws, the exception is propagated to all waiters through
-`std::promise::set_exception`. No entry is stored.
+`std::promise::set_exception`; no value from the failing factory is published.
 
 ```cpp
-// Only one thread will execute the lambda, regardless of concurrency.
+// Only one thread per key will execute the lambda for a given miss.
 const auto val = cache.get_or_create(key, [](const std::string& k) {
     return fetch_from_database(k);     // expensive — called exactly once per miss
 });
@@ -485,13 +512,13 @@ A key is assigned to a shard by:
 shard_index = hash(key) % shard_count
 ```
 
-Operations on different shards never contend. Operations on the same shard
-use the following locking strategy:
+Operations on different shards do not contend on a shard mutex. Operations on
+the same shard use the following locking strategy:
 
 | Operation | Lock type |
 |---|---|
 | `get` (hit, no expiry) | Shared |
-| `get` (expired entry removal) | Upgrade to exclusive |
+| `get` (expired lookup recheck/cleanup path) | Exclusive after shared lookup |
 | `contains` | Shared |
 | `insert_or_assign` | Exclusive |
 | `get_or_create` fast path (hit) | Shared |
@@ -522,19 +549,18 @@ via `insert_or_assign`.
 
 ### Returned pointer stability
 
-A `cache_value` returned by any operation remains valid for the caller's
+A `cache_value` returned by a value-returning operation remains valid for the
 lifetime of that `shared_ptr`, regardless of subsequent insertions, erasures,
 or replacements affecting the same key.
 
 ### Expiration is not eviction
 
-An expired entry continues to occupy memory until one of:
+An expired entry can continue to occupy memory until one of:
 
-- `get` observes it and removes it;
+- `purge_expired` removes it;
 - `get_or_create` observes it and replaces it;
 - `insert_or_assign` replaces it;
-- `erase` removes it explicitly;
-- `purge_expired` scans and removes it.
+- `erase` removes it explicitly.
 
 ### Non-copyable, non-movable
 
@@ -563,7 +589,7 @@ Typical complexity, excluding lock wait time and allocation details:
 | `erase` | O(1) |
 | `purge_expired` | O(n) across all entries |
 | `size` | O(n) across all entries |
-| `empty` | O(1) amortized (short-circuits) |
+| `empty` | O(1) best case; O(n) worst case (short-circuits) |
 
 All O(1) operations are amortized per the `std::unordered_map` guarantee.
 
@@ -646,6 +672,8 @@ xtd::concurrent_cache<
 ```cpp
 #include <xtd/concurrent_cache.h>
 
+#include <string>
+
 int main()
 {
     xtd::concurrent_cache<int, std::string> cache;
@@ -665,6 +693,8 @@ int main()
 
 ```cpp
 #include <xtd/concurrent_cache.h>
+
+#include <string>
 
 std::string load_from_disk(const std::string& path);
 
@@ -690,7 +720,9 @@ int main()
 ```cpp
 #include <xtd/concurrent_cache.h>
 
+#include <cassert>
 #include <chrono>
+#include <thread>
 
 int main()
 {
@@ -750,6 +782,9 @@ int main()
 
 ```cpp
 #include <xtd/concurrent_cache.h>
+
+#include <cassert>
+#include <string>
 
 int main()
 {

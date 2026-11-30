@@ -2,13 +2,14 @@
 
 A header-only C++23 concurrency library in the `xtd` namespace.
 
-`xtd` currently provides three complementary primitives:
+`xtd` currently provides four complementary primitives:
 
 | Primitive | Purpose | Documentation |
 |---|---|---|
-| `xtd::channel<T>` | Thread-safe, message-oriented producer/consumer communication | [Channel API reference](docs/channel.md) |
-| `xtd::pipeline` | Byte-oriented streaming, incremental parsing, and backpressure | [Pipeline API reference](docs/pipeline.md) |
+| `xtd::channel<T>` | Thread-safe, message-oriented producer/consumer communication | [Channel API reference](docs/channels.md) |
+| `xtd::pipeline` | Byte-oriented streaming, incremental parsing, and backpressure | [Pipeline API reference](docs/pipelines.md) |
 | `xtd::concurrent_cache<K, V>` | Thread-safe key/value cache with TTL and stampede protection | [Concurrent Cache API reference](docs/concurrent_cache.md) |
+| `xtd::logger` | Asynchronous logger with console, file and OpenTelemetry sinks | [Logging API reference](docs/logging.md) |
 
 ## Features
 
@@ -19,6 +20,7 @@ A header-only C++23 concurrency library in the `xtd` namespace.
 * FIFO ordering by successful enqueue order.
 * Blocking `push`, `emplace`, and `read` operations.
 * Non-blocking `try_push`, `try_emplace`, and `try_read` operations.
+* Range-based consumption with `read_all()` (`std::generator`) and `wait_to_read()`.
 * Cooperative cancellation through `std::stop_token`.
 * Graceful writer completion while preserving buffered values.
 * Backpressure for bounded channels.
@@ -26,7 +28,7 @@ A header-only C++23 concurrency library in the `xtd` namespace.
 * Copyable and move-only value support.
 * Synchronized backlog inspection through `reader.size()`.
 
-See the complete [Channel API reference](docs/channel.md).
+See the complete [Channel API reference](docs/channels.md).
 
 ### Pipeline
 
@@ -45,7 +47,7 @@ See the complete [Channel API reference](docs/channel.md).
 * Completion semantics for both reader and writer endpoints.
 * File and socket ingestion helpers through `xtd::pipe_utils`.
 
-See the complete [Pipeline API reference](docs/pipeline.md).
+See the complete [Pipeline API reference](docs/pipelines.md).
 
 ### Concurrent Cache
 
@@ -60,6 +62,16 @@ See the complete [Pipeline API reference](docs/pipeline.md).
 * Custom hash, equality, and clock template parameters.
 
 See the complete [Concurrent Cache API reference](docs/concurrent_cache.md).
+
+### Logging
+
+* Asynchronous logging: call sites only queue a message, a worker thread formats and writes it.
+* `LOG_TRACE` ... `LOG_FATAL` macros, plus `*_EX` variants that record an exception.
+* Console (ANSI colors), file and OpenTelemetry (OTLP/HTTP JSON) sinks, each with its own minimum level.
+* Native socket or libcurl transport for OpenTelemetry (`https` with libcurl).
+* Custom sinks by deriving from `xtd::log_sink`.
+
+See the complete [Logging API reference](docs/logging.md).
 
 # Contributing
 
@@ -165,16 +177,18 @@ Benchmark results are machine- and configuration-dependent. Review the machine s
 
 Channel, pipeline, concurrent cache, and logging tests are available under [`tests`](tests).
 
-The `run_tests` scripts build the tests (Debug) and run all or selected suites with CTest:
+The `run_tests` scripts build the tests (Debug by default, or Release with `--release`) and run all or selected suites with CTest:
 
 ```bash
 ./run_tests.sh                             # Linux: every suite
 ./run_tests.sh --lib=channels,pipelines    # Linux: selected suites
+./run_tests.sh --release                   # Linux: Release build (faster stress tests)
 ```
 
 ```powershell
 .\run_tests.ps1                            # Windows (uses the CMake bundled with Visual Studio 2026)
 .\run_tests.ps1 --lib=channels
+.\run_tests.ps1 --release                  # Windows: Release build
 ```
 
 Available suites: `channels`, `concurrent_cache`, `logging`, `pipelines`. The scripts exit with a non-zero code when a test fails.

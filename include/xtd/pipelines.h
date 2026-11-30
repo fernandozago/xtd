@@ -20,7 +20,7 @@
 //   PRINT_STATS             prints allocator statistics on destruction
 //
 // Dependencies: C++23 standard library only.
-// Documentation: docs/pipeline.md
+// Documentation: docs/pipelines.md
 // =============================================================================
 
 #include <algorithm>

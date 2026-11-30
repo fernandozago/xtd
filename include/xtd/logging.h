@@ -21,6 +21,7 @@
 //
 // Dependencies: C++23 standard library, xtd/channels.h, xtd/platform.h,
 //               libcurl only with XTD_OTEL_TRANSPORT_CURL.
+// Documentation: docs/logging.md
 // =============================================================================
 
 #include "channels.h"

@@ -56,9 +56,10 @@ set(XTD_PUBLIC_HEADERS
 set(XTD_DOCUMENTATION
     README.md
     README.txt
-    docs/channel.md
+    docs/channels.md
     docs/concurrent_cache.md
-    docs/pipeline.md
+    docs/logging.md
+    docs/pipelines.md
 )
 
 add_library(xtd INTERFACE)

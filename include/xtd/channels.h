@@ -9,7 +9,7 @@
 //   xtd::channel_reader<T>  read / try_read / read_all / size
 //
 // Dependencies: C++23 standard library only.
-// Documentation: docs/channel.md
+// Documentation: docs/channels.md
 // =============================================================================
 
 #include <condition_variable>

@@ -25,8 +25,8 @@ A channel can operate in either mode:
 - **Unbounded:** construct it without a capacity, or with capacity `0`.
 - **Bounded:** construct it with a capacity greater than `0`.
 
-Writers and readers are exposed through endpoint objects returned by
-`writer()` and `reader()`.
+Writers and readers are exposed through endpoint objects, `channel_writer<T>`
+and `channel_reader<T>`, constructed explicitly from a channel.
 
 Primary use cases include:
 
@@ -63,6 +63,9 @@ The cancellation overloads use the standard C++20 stop-token types:
 #include <stop_token>
 ```
 
+`channel_reader<T>::read_all()` returns a C++23 `std::generator<T>`; the header
+already includes `<generator>` and `<expected>`.
+
 ### Public types
 
 ```cpp
@@ -70,12 +73,28 @@ xtd::channel<T>
 xtd::channel_writer<T>
 xtd::channel_reader<T>
 xtd::channel_read_errors
+xtd::block_strategy
 ```
 
 `channel_writer<T>` and `channel_reader<T>` are concrete, non-polymorphic
-endpoint types. They are owned by their `channel<T>` and returned by reference.
+endpoint types. Each one stores a reference to the `channel<T>` it was
+constructed from and must not outlive it.
 
 `channel<T>` is non-copyable and non-movable.
+
+`channel_read_errors` is the error type of the `std::expected` returned by read
+operations:
+
+```cpp
+enum class channel_read_errors : std::uint8_t {
+    REQUEST_CANCELLED = 1,
+    CHANNEL_EMPTY = 2,
+};
+```
+
+`block_strategy` (`WAIT`, `TRY`) selects between blocking and non-blocking
+operations. It is used internally by the endpoints and is not needed by user
+code.
 
 ## 3) `xtd::channel<T>`
 
@@ -103,7 +122,12 @@ public:
 
 - `T`: message value type.
 
-`T` must support the construction required by the selected write overload.
+`T` must support the construction required by the selected write overload:
+
+- `push(const T&)` and `try_push(const T&)` require `std::copy_constructible<T>`;
+- `push(T&&)` and `try_push(T&&)` require `std::move_constructible<T>`;
+- `emplace` and `try_emplace` require `std::constructible_from<T, Args...>`.
+
 Reading a value moves it out of the internal queue.
 
 ### Constructor
@@ -172,16 +196,20 @@ public:
     explicit channel_writer(channel<T>& channel) noexcept;
 
     [[nodiscard]]
-    bool push(const T& value);
+    bool push(const T& value)
+        requires std::copy_constructible<T>;
 
     [[nodiscard]]
-    bool push(std::stop_token stop_token, const T& value);
+    bool push(std::stop_token stop_token, const T& value)
+        requires std::copy_constructible<T>;
 
     [[nodiscard]]
-    bool push(T&& value);
+    bool push(T&& value)
+        requires std::move_constructible<T>;
 
     [[nodiscard]]
-    bool push(std::stop_token stop_token, T&& value);
+    bool push(std::stop_token stop_token, T&& value)
+        requires std::move_constructible<T>;
 
     template<class... Args>
         requires std::constructible_from<T, Args...>
@@ -194,10 +222,12 @@ public:
     bool emplace(std::stop_token stop_token, Args&&... args);
 
     [[nodiscard]]
-    bool try_push(const T& value);
+    bool try_push(const T& value)
+        requires std::copy_constructible<T>;
 
     [[nodiscard]]
-    bool try_push(T&& value);
+    bool try_push(T&& value)
+        requires std::move_constructible<T>;
 
     template<class... Args>
         requires std::constructible_from<T, Args...>
@@ -361,6 +391,8 @@ public:
     [[nodiscard]]
     std::expected<T, channel_read_errors> read(std::stop_token stop_token = {});
 
+    std::generator<T> read_all(std::stop_token stop_token = {});
+
     [[nodiscard]]
     bool wait_to_read(std::stop_token stop_token = {});
 
@@ -429,6 +461,30 @@ if (!value) {
 }
 ```
 
+### `read_all`
+
+```cpp
+std::generator<T> read_all(std::stop_token stop_token = {});
+```
+
+Returns a lazy range that repeatedly performs a blocking `read(stop_token)` and
+yields each value (moved out of the queue) until the iteration ends. It ends
+when:
+
+- the channel is completed and drained;
+- cancellation is requested.
+
+It is the range-based equivalent of looping over `read()`:
+
+```cpp
+for (auto value : reader.read_all()) {
+    process(std::move(value));
+}
+```
+
+The generator does not report why it stopped. Use `read(stop_token)` directly
+when the consumer must tell cancellation apart from completion.
+
 ### `wait_to_read`
 
 ```cpp
@@ -469,6 +525,7 @@ Supported cancellable operations:
 | Writer | `push(stop_token, value)` |
 | Writer | `emplace(stop_token, args...)` |
 | Reader | `read(stop_token)` |
+| Reader | `read_all(stop_token)` |
 | Reader | `wait_to_read(stop_token)` |
 
 Non-blocking operations do not accept a token.
@@ -591,6 +648,7 @@ while (auto value = reader.read()) {
 | `push`, `emplace` | No capacity wait | Waits while full | Yes |
 | `try_push`, `try_emplace` | Never waits for capacity | Never waits; fails when full | No |
 | `read` | Waits while empty | Waits while empty | Yes |
+| `read_all` | Waits while empty | Waits while empty | Yes |
 | `wait_to_read` | Waits while empty | Waits while empty | Yes |
 | `try_read` | Never waits for data | Never waits for data | No |
 
@@ -643,6 +701,7 @@ Typical complexity, excluding wait time, scheduling, and allocation details:
 | `push`, `try_push` | O(1) |
 | `emplace`, `try_emplace` | O(1), plus construction of `T` |
 | `read`, `try_read` | O(1) |
+| `read_all` | O(1) per yielded value |
 | `size` | O(1) |
 | `complete` | O(1), excluding wake-up scheduling |
 
@@ -678,6 +737,16 @@ while (auto value = reader.read()) {
     process(*value);
 }
 ```
+
+### Iterate over every value
+
+```cpp
+for (auto value : reader.read_all()) {
+    process(std::move(value));
+}
+```
+
+The loop ends when the writer has completed and the queue is drained.
 
 ### Cancel a blocked consumer without completing the channel
 

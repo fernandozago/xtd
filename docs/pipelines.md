@@ -29,9 +29,9 @@ Core model:
 
 - the writer appends bytes through `pipe_writer::write(...)`;
 - the reader obtains snapshots through `read()` or `read_at_least(...)`;
-- each successful read must be matched by exactly one `advance(...)`;
-- bounded memory growth is controlled by pause/resume thresholds;
-- blocking reads and writes support cooperative cancellation.
+- each successful read must be matched by exactly one `advance(...)`, unless the reader is completed;
+- segment allocation and writer pausing are controlled by thresholds;
+- reads and writes accept cooperative cancellation tokens, subject to the limitations below.
 
 Typical use cases:
 
@@ -59,6 +59,7 @@ Cancellation support uses:
 Main public types:
 
 ```cpp
+xtd::allocator_kind
 xtd::pipe_options
 xtd::pipeline
 xtd::pipe_writer
@@ -67,6 +68,9 @@ xtd::read_result
 xtd::segmented_byte_view
 xtd::from_end
 xtd::position
+xtd::fixed_pool_resource
+xtd::arena_pool_resource
+xtd::byte_source
 xtd::pipe_utils
 ```
 
@@ -81,6 +85,7 @@ struct pipe_options {
     std::size_t buffer_size = 1024 * 4;
     std::size_t resume_writer_threshold = 1024 * 32;
     std::size_t pause_writer_threshold = 1024 * 128;
+    allocator_kind allocator = allocator_kind::fixed_pool_resource;
 };
 
 }
@@ -91,8 +96,16 @@ struct pipe_options {
 | Member | Meaning |
 |---|---|
 | `buffer_size` | Capacity of each internal data segment |
-| `resume_writer_threshold` | Buffered-byte level at which a paused writer may resume |
-| `pause_writer_threshold` | Buffered-byte level at which the writer pauses |
+| `resume_writer_threshold` | Compared with `buffer_size` when deciding whether to resume a paused writer |
+| `pause_writer_threshold` | Limit used to decide whether another full segment can be allocated |
+| `allocator` | Segment allocator selection; defaults to `allocator_kind::fixed_pool_resource` |
+
+`allocator_kind` also has `arena_pool_resource` and
+`unsynchronized_pool_resource` values. Define `XTD_ALLOW_EXPERIMENTAL` before
+including the header (consistently across translation units) to enable those
+allocator selections. Without it, those values are deprecated and the pipeline
+uses the fixed pool regardless of the selected value. With it, unsupported enum
+values cause `std::invalid_argument`.
 
 ### Validation
 
@@ -104,29 +117,36 @@ Construction throws `std::invalid_argument` unless:
 
 ### Current threshold policy
 
-The current implementation bases writer resumption only on the number of
-**unconsumed buffered bytes**:
+The current implementation pauses when the tail segment is full (or absent)
+and the remaining allocation budget is less than `buffer_size`. It resumes on
+reader advancement only when:
 
 ```cpp
-writer_resumes =
-    buffered_bytes <= resume_writer_threshold;
+buffer_size <= resume_writer_threshold &&
+allocated_segment_bytes < pause_writer_threshold
 ```
 
-Examining bytes without consuming them does not release storage and therefore
-does not resume the writer.
+`allocated_segment_bytes` counts whole live segments, including partially consumed
+ones. Consuming a whole segment releases its allocation; examining bytes alone
+does not. In particular, if `resume_writer_threshold < buffer_size`, a paused
+writer cannot resume through advancement. If `pause_writer_threshold < buffer_size`,
+no segment can be allocated and a non-empty write cannot make progress. When
+the pause threshold is not a multiple of the segment size, the resume check can
+succeed even though another full segment still does not fit; the writer can
+then pause again without writing.
 
-The pause and resume thresholds should be large enough to hold the largest
-application-level frame that may need to remain buffered while parsing.
+Choose thresholds large enough for the largest application-level frame that may
+need to remain buffered while parsing, and allow room for complete segments.
 
 ### Large writes
 
 A large write is incremental rather than atomic:
 
 1. bytes are copied into one or more internal segments;
-2. once `pause_writer_threshold` is reached, the writer pauses;
+2. when no writable tail or full-segment allocation capacity remains, the writer pauses;
 3. the same `write()` call waits for reader consumption;
-4. it resumes when buffered bytes fall to the resume threshold;
-5. it continues until complete, cancelled, or failed.
+4. it resumes when the current resumption conditions above are met;
+5. it continues until complete, cancellation is observed, or it fails.
 
 A successful `write()` can therefore block in the middle of its input.
 
@@ -146,12 +166,6 @@ public:
     pipeline& operator=(const pipeline&) = delete;
     pipeline(pipeline&&) = delete;
     pipeline& operator=(pipeline&&) = delete;
-
-    [[nodiscard]]
-    pipe_reader& reader() noexcept;
-
-    [[nodiscard]]
-    pipe_writer& writer() noexcept;
 };
 
 }
@@ -169,11 +183,16 @@ xtd::pipeline tuned({
 });
 ```
 
-The pipeline creates and owns one reader endpoint and one writer endpoint.
+Construct endpoints separately from the shared pipeline:
+
+```cpp
+xtd::pipe_reader reader{pipe};
+xtd::pipe_writer writer{pipe};
+```
 
 ### Lifetime
 
-The endpoints are returned by reference and must not outlive the pipeline.
+Each endpoint holds a reference to the pipeline and must not outlive it.
 
 The pipeline destructor completes both sides. Threads using the endpoints must
 still stop and join before destruction; destructor completion is not a lifetime
@@ -181,11 +200,23 @@ synchronization mechanism.
 
 ### Internal segment pooling
 
-The implementation stores data in fixed-size segments and maintains a pool
-sized from `buffer_size` and `pause_writer_threshold`.
+The implementation stores data in fixed-size segments. The default
+`fixed_pool_resource` retains up to `ceil(pause_writer_threshold / buffer_size)`
+freed segment buffers. Snapshots expose segmented views without flattening.
 
-Snapshots are exposed as segmented views, avoiding the need to flatten all
-buffered data into one contiguous allocation.
+`fixed_pool_resource` and `arena_pool_resource` are also public
+`std::pmr::memory_resource` implementations, constructed with `(buffer_size,
+max_pool_size)`, both positive. The fixed pool exposes `pool_size()` and
+`max_pool_size()`; the arena is a fixed-capacity ring intended for FIFO
+allocations/deallocations and requires all buffers to be returned before its
+destruction. Define `PRINT_STATS` to print allocator statistics on destruction.
+
+The header also exposes `data_segment`, the internal non-copyable, non-movable
+storage unit. It is constructed with a positive buffer size and a memory
+resource that must outlive it. Its public operations include `capacity()`,
+`readable_size()`, `readable_bytes()`, `writable_size()`, `writable_bytes()`,
+`advance_read(size)`, `full()`, and `copy_from(source, size)`;
+`advance_read` throws `std::out_of_range` if it exceeds the readable bytes.
 
 ## 5) `xtd::pipe_writer`
 
@@ -205,7 +236,7 @@ public:
 
     template<class T>
         requires (
-            std::convertible_to<T, std::string_view> ||
+            std::convertible_to<const T&, std::string_view> ||
             std::is_trivially_copyable_v<T>)
     std::size_t write(
         const T& value,
@@ -232,11 +263,15 @@ Behavior:
 
 - `length == 0` returns `0`;
 - `data == nullptr` returns `0`, including for non-zero length;
-- writing after writer completion throws `std::runtime_error`;
-- writing after reader completion throws `std::runtime_error`;
+- a non-empty write after either endpoint completes throws `std::logic_error`;
 - the call may block due to backpressure;
 - successful completion returns `length`;
-- cancellation returns the number of bytes already committed.
+- when cancellation is observed, it returns the number of bytes already committed.
+
+A stopped token does not reliably terminate a write already paused by
+backpressure: the current implementation can keep looping until the pause is
+cleared. Coordinate reader progress or endpoint completion instead of relying
+on cancellation alone.
 
 A cancelled write is not rolled back:
 
@@ -304,7 +339,7 @@ Properties:
 
 - idempotent;
 - buffered bytes remain readable;
-- later `write(...)` calls throw `std::runtime_error`;
+- later non-empty `write(...)` calls throw `std::logic_error`;
 - completion does not imply that buffered data ends on an application message
   boundary.
 
@@ -355,16 +390,18 @@ reader.read_at_least(0, stop_token);
 The call waits until:
 
 - new unexamined data is available;
-- the writer is completed;
-- the reader is completed; or
+- the writer is completed; or
 - cancellation is requested.
+
+Reader completion notifies the wait but is not part of its predicate, so it
+alone does not guarantee that an already-blocked read returns.
 
 A successful read creates a pending-read state. Exactly one matching
 `advance(...)` is required before the next read.
 
-The call throws `std::runtime_error` when:
+The call throws `std::logic_error` when:
 
-- the reader was completed;
+- the reader was completed before the call;
 - a previous successful read has not been advanced.
 
 A cancelled read returns a cancelled `read_result`; it does not create a pending
@@ -381,13 +418,14 @@ read_result read_at_least(
 Waits until one of these conditions is true:
 
 - the writer is completed;
-- the reader is completed;
 - at least `min_bytes` are buffered and some data remains unexamined;
 - cancellation is requested.
 
 Writer completion may return fewer than `min_bytes`.
 
-The minimum is a wake/read condition, not a guarantee after completion.
+The minimum is a wake/read condition, not a guarantee after completion. If it
+exceeds the data that can be buffered before the writer pauses, both sides may
+wait indefinitely unless the writer completes or the read is cancelled.
 
 ### `advance(consumed, examined)`
 
@@ -411,10 +449,9 @@ Requirements:
 
 Errors:
 
-- protocol-state violations throw `std::runtime_error`;
-- invalid argument combinations (for example `consumed > examined`) throw
-    `std::invalid_argument`;
-- out-of-range offsets throw `std::invalid_argument`.
+- protocol-state violations throw `std::logic_error`;
+- `consumed > examined` throws `std::invalid_argument`;
+- `examined` beyond the pending read length throws `std::out_of_range`.
 
 Consuming data reduces `buffered_size` and can resume a paused writer.
 
@@ -458,14 +495,14 @@ Completes the reader.
 
 Effects:
 
-- clears buffered bytes;
-- clears pending-read state;
-- clears writer pause state;
-- wakes blocked readers and writers;
-- later reads and advances throw `std::runtime_error`;
+- clears buffered accounting and pending-read state;
+- clears writer pause state and notifies waiting writers and readers;
+- later reads and advances throw `std::logic_error`;
 - idempotent.
 
-Completing the reader intentionally discards unread data.
+Unread data is no longer available for reading. Reader completion alone does
+not satisfy the waiting-read predicate; complete the writer or request stop to
+release an already-blocked reader.
 
 ## 7) Cancellation with `std::stop_token`
 
@@ -473,7 +510,7 @@ Supported blocking operations:
 
 | Endpoint | Operation | Cancellation result |
 |---|---|---|
-| Writer | `write(..., stop_token)` | Number of bytes already written |
+| Writer | `write(..., stop_token)` | Number of bytes already written when cancellation is observed; see paused-write limitation |
 | Reader | `read(stop_token)` | Cancelled/false `read_result` |
 | Reader | `read_at_least(n, stop_token)` | Cancelled/false `read_result` |
 
@@ -481,11 +518,15 @@ A default-constructed token preserves non-cancellable behavior.
 
 A stop request:
 
-- wakes the corresponding `condition_variable_any` wait;
+- wakes the corresponding `condition_variable_any` wait, but a paused write may continue looping until unpaused;
 - does not complete either endpoint;
 - does not discard committed bytes;
 - does not undo a previous successful read;
 - does not create a pending read when cancellation occurs before a snapshot.
+
+Read protocol and completion checks happen before the stop check. A stopped
+read token therefore does not suppress `std::logic_error` for a completed reader
+or pending read.
 
 ### Detecting a cancelled read
 
@@ -512,7 +553,7 @@ xtd::read_result result = reader.read(source.get_token());
 
 std::size_t written =
     writer.write("payload", source.get_token());
-// written == 0
+// written == 0 if the writer is not already paused or completed
 ```
 
 ### Partial write policy
@@ -546,7 +587,13 @@ Once a successful `read_result` exists, the caller must still call
 namespace xtd {
 
 struct read_result {
+    explicit read_result(const std::deque<data_segment>& segments,
+                         bool completed, std::size_t& pending_read_size);
+    explicit read_result(bool cancelled);
     read_result() = delete;
+    read_result(const read_result&) = delete;
+    read_result& operator=(const read_result&) = delete;
+    read_result(read_result&&) noexcept = default;
 
     explicit constexpr
     operator bool() const noexcept;
@@ -561,7 +608,9 @@ struct read_result {
 }
 ```
 
-The current type exposes a non-owning buffer reference and cancellation state.
+Normally results are obtained from a reader. The public constructors build a
+snapshot from segments and set `pending_read_size`, or construct an empty result
+with the supplied cancellation flag. Results are non-copyable and move-constructible.
 
 ### `operator bool`
 
@@ -596,12 +645,10 @@ Reports the writer-completed state captured when the read result was created.
 
 ### Buffer lifetime
 
-The buffer, its slices, spans, positions, and pointers remain valid only until:
-
-- the matching `advance(...)`;
-- reader completion;
-- pipeline destruction.
-
+The reference returned by `buffer()` and the span returned by `segments()`
+require the owning result or view to remain alive (and the view not to be
+modified). Payload references, slices, spans and positions must not be used
+beyond the matching `advance(...)`, reader completion, or pipeline destruction.
 Do not retain them after advancing.
 
 ## 9) `xtd::segmented_byte_view`
@@ -678,7 +725,7 @@ template<class T>
         !std::is_convertible_v<T, std::string_view>)
 bool copy_to(T& destination) const;
 
-const std::span<const std::byte>& as_span() const noexcept;
+std::span<const std::byte> first_segment() const noexcept;
 std::string_view as_string_view() const;
 
 std::string to_string() const;
@@ -686,24 +733,30 @@ std::string to_string() const;
 
 ```cpp
 struct from_end {
-    explicit from_end(std::size_t offset);
+    std::size_t m_offset;
+    constexpr from_end(std::size_t offset);
 };
 ```
+
+Views are obtained from read results and can be copied or sliced; their default
+constructor is not public.
 
 ### Segment access
 
 `segments()` exposes the currently sliced spans. It does not copy payload bytes.
 
-The returned span is subject to the same lifetime as the read snapshot.
-
-`is_single_segment()` reports whether the current view can be exposed as one
-contiguous span/string-view without flattening.
+The returned span refers to the view's span descriptors and is invalidated when
+the view is destroyed or modified. `first_segment()` returns the first payload
+span by value; it requires a non-empty segment list (calling it on an empty view
+is invalid). `is_single_segment()` is true only for exactly one segment; it is
+false for an empty view.
 
 ### Slicing
 
-Position-based slices use absolute offsets.
-
-Offset-based slices are relative to the current view's beginning.
+Position-based slices use offsets relative to the original read snapshot;
+slices preserve those offsets. Offset-based slices are relative to the current
+view's beginning. `slice(end)` uses the current view's beginning and an
+exclusive end; `slice(begin_offset, size)` uses a relative offset and length.
 
 Invalid ranges throw `std::out_of_range`.
 
@@ -744,13 +797,13 @@ if (xtd::position newline = sequence.position_of('\n')) {
 }
 ```
 
-Search works across segment boundaries.
-
-`position_of_sequence(...)` searches for a contiguous byte/text pattern and
-returns the first match position, or an invalid/default position when no match
-exists.
-
-An empty pattern returns an invalid/default position.
+`position_of_any(...)` finds the first byte matching any supplied byte or
+character; an empty set returns an invalid position. Sequence searches can cross
+segment boundaries. `position_of_sequence(...)` returns a matching position, or
+an invalid/default position when no match exists. Its per-segment search checks
+in-segment matches before boundary matches, so it does not always return the
+earlier boundary match when both exist in the same segment. An empty pattern
+returns an invalid/default position. Multi-segment sequence searches can be slow.
 
 ### Copying
 
@@ -762,18 +815,17 @@ std::vector<std::byte> destination(128);
 const std::size_t copied = sequence.copy_to(destination);
 ```
 
-Typed copying requires enough source bytes for `sizeof(T)` and copies exactly
-the destination object size.
+The pointer overload throws `std::invalid_argument` for a null destination
+with non-zero size. Typed copying requires at least `sizeof(T)` source bytes,
+throws `std::out_of_range` if insufficient, and copies exactly the destination
+object size, returning `true`.
 
 ### Contiguous reads
 
-`as_span()` and `as_string_view()` expose zero-copy contiguous reads when the
-view is a single segment.
-
-Both throw `std::invalid_argument` if the current view spans multiple segments.
-
-Use `is_single_segment()` to check first when a parser requires contiguous
-storage.
+`first_segment()` exposes the first segment, which need not cover the whole
+view. `as_string_view()` exposes the whole view without copying only when it
+has exactly one segment; otherwise, including an empty view, it throws
+`std::logic_error`. Use `is_single_segment()` to check first.
 
 ### `to_string`
 
@@ -786,6 +838,9 @@ A lightweight offset cursor.
 Typical operations include:
 
 ```cpp
+explicit position();                 // not found, offset 0
+explicit position(std::size_t offset); // found
+bool operator()() const noexcept;
 explicit operator bool() const noexcept;
 
 std::size_t sequence_offset() const noexcept;
@@ -803,7 +858,15 @@ position operator--(int) noexcept;
 bool operator==(const position&) const noexcept;
 bool operator!=(const position&) const noexcept;
 bool operator>(const position&) const noexcept;
+bool operator<(const position&) const noexcept;
+bool operator>=(const position&) const noexcept;
+bool operator<=(const position&) const noexcept;
 ```
+
+The Boolean conversion and call operator report whether the position was found;
+comparisons use offsets only, ignoring that flag. `+` and `-` construct found
+positions, while compound arithmetic and increment/decrement retain the flag.
+Search results should be checked before using their offsets.
 
 Position arithmetic:
 
@@ -847,10 +910,12 @@ pipeline, and completes the writer before exiting.
 
 Throws before starting the thread when:
 
-- `chunk_size == 0`;
-- the file cannot be opened by the initial probe.
+- `chunk_size == 0` (`std::invalid_argument`);
+- the file cannot be opened by the initial probe (`std::ios_base::failure`).
 
-The worker completes the writer even if reopening the file fails.
+The worker completes the writer even if reopening the file fails. Keep the
+writer and pipeline alive until the returned thread has been joined. Exceptions
+escaping the worker (including from `write`) terminate the program.
 
 ### Generic copy (`threaded_copy_from`)
 
@@ -884,7 +949,11 @@ Validation:
 The copy loop:
 
 - stops when the source returns `0` (end of stream) or a negative value (error);
-- completes the writer before thread exit.
+- completes the writer before normal thread exit.
+
+The source must return no more than the supplied buffer size. Keep the writer
+and pipeline alive until the thread is joined; exceptions escaping the source or
+writer terminate the program.
 
 `socket_reader` retries interrupted receives (`EINTR` / `WSAEINTR`) and never
 closes the socket.
@@ -896,8 +965,9 @@ The current `pipe_utils` helpers do not accept a `std::stop_token`.
 They use the non-cancellable writer overload and can therefore remain blocked by
 pipeline backpressure until reader progress or endpoint completion occurs.
 
-Applications requiring cancellable file/socket ingestion should build their own
-`std::jthread` loop and pass its token to `writer.write(...)`.
+A custom `std::jthread` loop can pass its token to `writer.write(...)`, but must
+also account for the paused-write cancellation limitation and for blocking I/O
+in the source.
 
 ## 12) Semantics and guarantees
 
@@ -907,7 +977,7 @@ For each successful read:
 
 1. inspect `result.buffer()`;
 2. choose consumed and examined positions;
-3. call exactly one `advance(...)`;
+3. call exactly one `advance(...)` (or complete the reader to abandon the read);
 4. perform the next read.
 
 A cancelled result is not a successful read and requires no advance.
@@ -918,33 +988,22 @@ Calling another read while one successful read remains pending throws.
 
 A read becomes eligible when:
 
-- the writer or reader completes; or
+- the writer completes; or
 - data exists beyond the previously examined prefix and the minimum-size
   requirement is met.
 
 Consequences:
 
 - consume none, examine none: the same bytes can be returned again;
-- consume none, examine all: the next read waits for a data-size/state change;
-- consume bytes: storage is released and a paused writer may resume.
+- consume none, examine all: the next read waits for new data, writer completion, or cancellation;
+- consume bytes: whole consumed segments are released and a paused writer may resume.
 
 ### Backpressure
 
-The writer pauses at:
-
-```cpp
-buffered_size >= pause_writer_threshold
-```
-
-It resumes at:
-
-```cpp
-buffered_size <= resume_writer_threshold
-```
-
-Only consumption reduces `buffered_size`.
-
-A single write may cross multiple pause/resume cycles.
+Allocation and resumption use whole allocated segments, not just readable bytes;
+see [Current threshold policy](#current-threshold-policy) for the exact checks.
+A partially consumed segment still occupies its full allocation. A single write
+may cross multiple pause/resume cycles.
 
 ### Completion
 
@@ -952,7 +1011,7 @@ Writer completion:
 
 - preserves buffered bytes;
 - allows the reader to observe `completed() == true`;
-- makes future writes fail.
+- makes future non-empty writes fail.
 
 Reader completion:
 
@@ -966,9 +1025,9 @@ Reader completion:
 Cancellation:
 
 - is operation-scoped;
-- preserves endpoint state;
-- preserves bytes already written;
-- returns a false read result or partial write count.
+- preserves endpoint state and bytes already written;
+- returns a false read result or, when observed by a write, a partial count;
+- does not reliably end a write while it remains paused.
 
 ### Thread safety
 
@@ -978,10 +1037,9 @@ Supported model:
 - one logical reader;
 - writer and reader may run concurrently.
 
-Writer operations are internally synchronized with each other.
-
-Reader operations are internally synchronized, but the read/advance protocol is
-single-consumer. Do not concurrently:
+Pipeline state transitions use internal synchronization, but the intended
+protocol is single-writer/single-reader; the lock is not held for an entire
+large write. Do not concurrently:
 
 - call `read()` from multiple threads;
 - advance while another thread processes the pending snapshot;
@@ -993,10 +1051,9 @@ No fairness guarantee is provided.
 
 A writer notifies a waiting reader after appending data.
 
-Reader advancement can notify one paused writer when consumption crosses the
-resume threshold.
-
-Completion notifies all relevant waits.
+Reader advancement can notify one paused writer when the resumption conditions
+are met. Completion notifies waits, but reader completion does not satisfy the
+read wait predicate.
 
 ## 13) Complexity
 
@@ -1028,7 +1085,8 @@ xtd::pipeline pipe({
 ```
 
 Choose a pause threshold large enough for the largest frame that may remain
-unconsumed during parsing.
+unconsumed during parsing. Ensure `buffer_size <= resume_writer_threshold <=
+pause_writer_threshold` for paused writes to be able to resume.
 
 ### Consume an entire snapshot
 
@@ -1058,7 +1116,9 @@ if (delimiter) {
 }
 ```
 
-This consumes nothing and examines all data when no delimiter is found.
+This consumes nothing and examines all data when no delimiter is found. If more
+than one line may already be buffered, process all complete lines before marking
+the suffix examined, as in the delimiter parser below.
 
 ### Read a minimum number of bytes
 
@@ -1067,14 +1127,18 @@ auto result = reader.read_at_least(header_size, stop_token);
 
 if (!result) {
     // Cancelled.
-} else if (result.buffer().size() >= header_size) {
-    parse_header(result.buffer());
+} else {
+    const auto& buffer = result.buffer();
+    if (buffer.size() >= header_size) {
+        parse_header(buffer);
+    }
+    reader.advance(buffer.end());
 }
 ```
 
-Writer completion can still produce fewer bytes.
+Writer completion can still produce fewer bytes; the example consumes them too.
 
-### Cancel a blocked write
+### Request cancellation of a write
 
 ```cpp
 const std::size_t written =
@@ -1085,16 +1149,20 @@ if (written != payload.size()) {
 }
 ```
 
+A paused write may not return on cancellation alone; see section 7.
+
 ### Copy a view into a struct
 
 ```cpp
 Header header{};
 
-if (buffer.copy_to(header)) {
+if (buffer.size() >= sizeof(header)) {
+    (void)buffer.copy_to(header);
     // Native representation was copied.
 }
 ```
 
+An undersized buffer throws `std::out_of_range` if copied without the check.
 Use explicit serialization for portable protocols.
 
 ## 15) Examples
@@ -1107,35 +1175,42 @@ Use explicit serialization for portable protocols.
 #include <stop_token>
 #include <thread>
 
-xtd::pipeline pipe;
+std::jthread start_parser(
+    xtd::pipeline& pipe,
+    void (*parse)(const xtd::segmented_byte_view&))
+{
+    return std::jthread([&pipe, parse](std::stop_token stop_token) {
+        xtd::pipe_reader reader{pipe};
 
-std::jthread parser([&](std::stop_token stop_token) {
-    auto& reader = pipe.reader();
+        while (true) {
+            xtd::read_result result = reader.read(stop_token);
 
-    while (true) {
-        xtd::read_result result = reader.read(stop_token);
+            if (!result) {
+                break;
+            }
 
-        if (!result) {
-            break;
+            const xtd::segmented_byte_view& buffer = result.buffer();
+            parse(buffer);
+            reader.advance(buffer.end(), buffer.end());
+
+            if (result.completed()) {
+                break;
+            }
         }
-
-        const xtd::segmented_byte_view& buffer = result.buffer();
-
-        parse(buffer);
-        reader.advance(buffer.end(), buffer.end());
-
-        if (result.completed()) {
-            break;
-        }
-    }
-});
+    });
+}
 ```
 
-### Large cancellable writer
+Keep `pipe` alive until the returned thread is joined.
+
+### Large writer with a cancellation token
+
+The reader must continue making progress or complete the pipeline if the writer
+is paused; a stop request alone may not unblock it. `payload` is a byte buffer.
 
 ```cpp
 std::jthread producer([&](std::stop_token stop_token) {
-    auto& writer = pipe.writer();
+    xtd::pipe_writer writer{pipe};
 
     const std::size_t written =
         writer.write(payload.data(), payload.size(), stop_token);
@@ -1165,19 +1240,22 @@ while (xtd::read_result result = reader.read(stop_token)) {
             remaining.slice(newline + 1, remaining.end());
     }
 
+    if (result.completed() && !remaining.empty()) {
+        handle_incomplete_final_line(remaining);
+    }
+
     reader.advance(remaining.begin(), remaining.end());
 
     if (result.completed()) {
-        if (!remaining.empty()) {
-            handle_incomplete_final_line(remaining);
-        }
-
         break;
     }
 }
 ```
 
-### Cancellable file ingestion without `pipe_utils`
+### File ingestion with a cancellation token without `pipe_utils`
+
+The same paused-write limitation applies, and the token does not interrupt file
+reads.
 
 ```cpp
 std::jthread producer([&](std::stop_token stop_token) {

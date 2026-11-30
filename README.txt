@@ -54,7 +54,7 @@
                         sockets via platform::socket_reader)
      logging.h          logger, LOG_* macros, console, file and
                         OpenTelemetry sinks (curl/native transports)
-   docs/                API reference (channel, pipeline, concurrent_cache)
+   docs/                API reference (channels, pipelines, concurrent_cache, logging)
    tests/               Unit tests (Catch2, bundled in the repository)
    samples/             Examples (channel, pipeline, stdin, TCP chat)
    benchmarks/          Benchmarks (nanobench, bundled)
@@ -262,25 +262,29 @@
  solution presets (windows-vs2026/2022), they are in bin\Debug or bin\Release.
 
  5.1 Tests
-   Easiest: the scripts in the project root. They build the tests (Debug)
-   and run the selected suites with CTest:
+   Easiest: the scripts in the project root. They build the tests (Debug by
+   default, Release with --release) and run the selected suites with CTest:
 
      Linux:
        ./run_tests.sh                             all
        ./run_tests.sh --lib=channels              a single suite
        ./run_tests.sh --lib=channels,pipelines    several
+       ./run_tests.sh --release                   Release build
 
      Windows (uses the Visual Studio 2026 CMake; no special prompt needed):
        .\run_tests.ps1
        .\run_tests.ps1 --lib=channels
+       .\run_tests.ps1 --release                  Release build
 
    Available suites: channels, concurrent_cache, logging, pipelines.
    Without --lib, every suite runs and xtd_header_check is also built
    (every header must compile on its own).
-   The scripts use the "linux-tests" and "windows-tests" presets, in their
-   own build/ folders, and exit with a non-zero code when a test fails.
-   JUnit reports: build/linux-tests/test-results/ or
-   build\windows-tests\test-results\.
+   The scripts use the "linux-tests" and "windows-tests" presets (with
+   --release: "linux-tests-release" and the Release configuration of
+   "windows-tests"), in their own build/ folders, and exit with a non-zero
+   code when a test fails.
+   JUnit reports: build/linux-tests/test-results/ (build/linux-tests-release/
+   with --release) or build\windows-tests\test-results\.
 
    Directly with CTest, for any configured preset:
        ctest --preset <preset>                      # all
