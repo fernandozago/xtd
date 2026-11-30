@@ -12,7 +12,7 @@ Recommendations
 
 |            ns/items |             items/s |    err% |     total | xtd::concurrent_cache throughput
 |--------------------:|--------------------:|--------:|----------:|:---------------------------------
-|               36.72 |       27,234,047.35 |    0.8% |     11.55 | `insert_or_assign`
-|               59.31 |       16,860,048.32 |    0.8% |      9.03 | `get_or_create(ttl: 0ms)`
-|              535.96 |        1,865,803.70 |    1.3% |     11.52 | `get_or_create(ttl: 1ms)`
-|               52.00 |       19,230,995.94 |    1.0% |     11.52 | `get / pre-populated-cache`
+|               34.35 |       29,112,754.90 |    0.2% |     11.56 | `insert_or_assign`
+|               57.33 |       17,441,497.21 |    0.9% |      9.32 | `get_or_create(ttl: 0ms)`
+|              505.43 |        1,978,493.81 |    0.3% |     11.50 | `get_or_create(ttl: 1ms)`
+|               50.54 |       19,787,845.90 |    0.1% |     11.57 | `get / pre-populated-cache`
