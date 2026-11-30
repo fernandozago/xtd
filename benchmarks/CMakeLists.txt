@@ -42,7 +42,6 @@ set(benchmark_main "${CMAKE_CURRENT_SOURCE_DIR}/runner/main.cpp")
 add_executable(benchmarks ${XTD_BENCHMARK_SOURCES} ${benchmark_headers} "${benchmark_main}")
 source_group(TREE "${CMAKE_CURRENT_SOURCE_DIR}" FILES ${XTD_BENCHMARK_SOURCES} ${benchmark_headers} "${benchmark_main}")
 target_include_directories(benchmarks PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}" "${CMAKE_CURRENT_BINARY_DIR}")
-target_compile_definitions(benchmarks PRIVATE XTD_ALLOW_EXPERIMENTAL)
 xtd_configure_executable(benchmarks)
 set_target_properties(benchmarks PROPERTIES FOLDER "")
 

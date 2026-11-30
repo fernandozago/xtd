@@ -153,8 +153,10 @@ The pipeline benchmark transfers data between a writer and a background reader u
 * 32 KiB
 
 Source: [benchmarks/pipelines.cpp](benchmarks/pipelines.cpp)  
-Current recorded output: [benchmarks/results/linux/pipelines.md](benchmarks/results/linux/pipelines.md)
+Recorded output: [benchmarks/results/linux/pipelines.md](benchmarks/results/linux/pipelines.md)
 
+Existing pipeline and memory-pool reports may include historical results for
+allocator choices that have since been removed. Re-run the benchmarks to update them.
 Results are stored per platform in `benchmarks/results/linux/` and `benchmarks/results/windows/`.
 The `run_benchmarks` scripts build the single `benchmarks` executable in Release and run the selected benchmarks, writing the results there. They never commit or push; review and commit the results yourself:
 

@@ -73,24 +73,11 @@ void run_deque_fifo_burst_benchmark(ankerl::nanobench::Bench& bench, const std::
 
 void run_allocator_suite(ankerl::nanobench::Bench& bench)
 {
-    const std::pmr::pool_options pool_options{
-        .max_blocks_per_chunk = pool_capacity,
-        .largest_required_pool_block = segment_size
-    };
-
-    run_roundtrip_benchmark(bench, "fixed_pool_resource", 
-        xtd::fixed_pool_resource(segment_size, pool_capacity));
     run_roundtrip_benchmark(bench, "arena_pool_resource", 
         xtd::arena_pool_resource(segment_size, pool_capacity));
-    run_roundtrip_benchmark(bench, "unsynchronized_pool_resource", 
-        std::pmr::unsynchronized_pool_resource(pool_options));
 
-    run_deque_fifo_burst_benchmark(bench, "fixed_pool_resource", 
-        xtd::fixed_pool_resource(segment_size, pool_capacity));
     run_deque_fifo_burst_benchmark(bench, "arena_pool_resource", 
         xtd::arena_pool_resource(segment_size, pool_capacity));
-    run_deque_fifo_burst_benchmark(bench, "unsynchronized_pool_resource", 
-        std::pmr::unsynchronized_pool_resource(pool_options));
 }
 
 } // namespace

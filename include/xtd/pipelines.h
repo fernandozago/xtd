@@ -10,13 +10,11 @@
 //   xtd::read_result           result of a read: buffer + completion state
 //   xtd::segmented_byte_view   non-owning view over the buffered segments
 //   xtd::position, from_end    positions inside a segmented_byte_view
-//   xtd::fixed_pool_resource   default segment allocator
-//   xtd::arena_pool_resource   alternative allocator (selectable with XTD_ALLOW_EXPERIMENTAL)
+//   xtd::arena_pool_resource   segment allocator
 //   xtd::pipe_utils            ingestion helpers: files and any byte_source
 //                              (sockets via xtd::platform::socket_reader)
 //
 // Configuration macros:
-//   XTD_ALLOW_EXPERIMENTAL  enables the experimental allocator_kind values
 //   PRINT_STATS             prints allocator statistics on destruction
 //
 // Dependencies: C++23 standard library only.
@@ -32,6 +30,7 @@
 #include <deque>
 #include <fstream>
 #include <functional>
+#include <limits>
 #include <memory>
 #include <memory_resource>
 #include <mutex>
@@ -932,151 +931,6 @@ public:
 } // namespace xtd
 
 // =============================================================================
-// fixed_pool_resource
-// =============================================================================
-
-namespace xtd
-{
-
-class fixed_pool_resource final : public std::pmr::memory_resource
-{
-private:
-    static constexpr std::size_t buffer_alignment = alignof(std::byte);
-
-    std::vector<void*> m_available_buffers;
-
-    [[maybe_unused]] const std::size_t m_buffer_size;      // only read by assert() (Debug)
-    const std::size_t m_max_pool_size;
-
-    #ifdef PRINT_STATS
-    std::size_t m_reused_buffers{0};
-    std::size_t m_discarded_buffers{0};
-    std::size_t m_created_buffers{0};
-    std::size_t m_active_buffers{0};
-    std::size_t m_peak_active_buffers{0};
-    std::size_t m_current_total_buffers{0};
-    std::size_t m_peak_total_buffers{0};
-    #endif
-
-    [[nodiscard]]
-    void* do_allocate([[maybe_unused]] const std::size_t bytes, [[maybe_unused]] const std::size_t alignment) override
-    {
-        assert(bytes > 0);
-        assert(alignment == buffer_alignment);
-
-        if (m_available_buffers.empty()) {
-            #ifdef PRINT_STATS
-            ++m_created_buffers;
-            ++m_active_buffers;
-            ++m_current_total_buffers;
-            m_peak_active_buffers = std::max(m_peak_active_buffers, m_active_buffers);
-            m_peak_total_buffers = std::max(m_peak_total_buffers, m_current_total_buffers);
-            #endif
-            return ::operator new(bytes);
-        }
-
-        void* buffer = m_available_buffers.back();
-        m_available_buffers.pop_back();
-
-        #ifdef PRINT_STATS
-        ++m_reused_buffers;
-        ++m_active_buffers;
-        m_peak_active_buffers = std::max(m_peak_active_buffers, m_active_buffers);
-        #endif
-
-        return buffer;
-    }
-
-    void do_deallocate(void* const pointer, [[maybe_unused]] const std::size_t bytes, [[maybe_unused]] const std::size_t alignment) noexcept override
-    {
-        assert(pointer != nullptr);
-        assert(bytes == m_buffer_size);
-        assert(alignment == buffer_alignment);
-
-        #ifdef PRINT_STATS
-        assert(m_active_buffers > 0);
-        --m_active_buffers;
-        #endif
-
-        if (m_available_buffers.size() < m_max_pool_size) {
-            m_available_buffers.push_back(pointer);
-            return;
-        }
-
-        #ifdef PRINT_STATS
-        ++m_discarded_buffers;
-        assert(m_current_total_buffers > 0);
-        --m_current_total_buffers;
-        #endif
-
-        ::operator delete(pointer);
-    }
-
-    [[nodiscard]]
-    bool do_is_equal(
-        const std::pmr::memory_resource& other) const noexcept override
-    {
-        return this == &other;
-    }
-
-public:
-    fixed_pool_resource(const fixed_pool_resource&) = delete;
-    fixed_pool_resource& operator=(const fixed_pool_resource&) = delete;
-
-    fixed_pool_resource(fixed_pool_resource&&) = delete;
-    fixed_pool_resource& operator=(fixed_pool_resource&&) = delete;
-
-    explicit fixed_pool_resource(const std::size_t buffer_size, const std::size_t max_pool_size)
-        : m_buffer_size{buffer_size}
-        , m_max_pool_size{max_pool_size}
-    {
-        assert(max_pool_size > 0);
-        assert(buffer_size > 0);
-
-        m_available_buffers.reserve(max_pool_size);
-    }
-
-    ~fixed_pool_resource() override
-    {
-        #ifdef PRINT_STATS
-        try {
-            std::println("fixed_pool_resource usage:");
-            std::println("  max pool size:      {}", m_max_pool_size);
-            std::println("  created buffers:    {}", m_created_buffers);
-            std::println("  retained buffers:   {}", m_available_buffers.size());
-            std::println("  reused buffers:     {}", m_reused_buffers);
-            std::println("  discarded buffers:  {}", m_discarded_buffers);
-            std::println("  peak active:        {}", m_peak_active_buffers);
-            std::println("  peak total:         {}", m_peak_total_buffers);
-        }
-        catch (...) {
-            // Destructors must not allow logging failures to escape.
-        }
-        #endif
-
-        for (void* buffer : m_available_buffers) {
-            ::operator delete(buffer);
-        }
-
-        m_available_buffers.clear();
-    }
-
-    [[nodiscard]]
-    std::size_t pool_size() const noexcept
-    {
-        return m_available_buffers.size();
-    }
-
-    [[nodiscard]]
-    std::size_t max_pool_size() const noexcept
-    {
-        return m_max_pool_size;
-    }
-};
-
-} // namespace xtd
-
-// =============================================================================
 // arena_pool_resource
 // =============================================================================
 
@@ -1089,7 +943,7 @@ private:
     static constexpr std::size_t buffer_alignment = alignof(std::byte);
 
     const std::size_t m_segment_size;
-    [[maybe_unused]] const std::size_t m_max_pool_size;    // only read by assert() and PRINT_STATS
+    const std::size_t m_max_pool_size;
     const std::size_t m_total_size;
 
     std::byte* const m_storage;
@@ -1111,8 +965,12 @@ private:
     [[nodiscard]]
     static std::size_t calculate_total_size(const std::size_t buffer_size, const std::size_t max_pool_size)
     {
-        assert(buffer_size > 0);
-        assert(max_pool_size > 0);
+        if (buffer_size == 0 || max_pool_size == 0) {
+            throw std::invalid_argument("arena buffer size and capacity must be > 0");
+        }
+        if (max_pool_size > std::numeric_limits<std::size_t>::max() / buffer_size) {
+            throw std::length_error("arena size exceeds size_t");
+        }
         return buffer_size * max_pool_size;
     }
 
@@ -1127,11 +985,14 @@ private:
     }
 
     [[nodiscard]]
-    void* do_allocate([[maybe_unused]] const std::size_t bytes, [[maybe_unused]] const std::size_t alignment) override
+    void* do_allocate(const std::size_t bytes, const std::size_t alignment) override
     {
-        assert(bytes == m_segment_size);
-        assert(alignment == buffer_alignment);
-        assert(m_active_buffers != m_max_pool_size);
+        if (bytes != m_segment_size || alignment != buffer_alignment || m_active_buffers == m_max_pool_size) {
+#ifdef PRINT_STATS
+            ++m_failed_allocations;
+#endif
+            throw std::bad_alloc{};
+        }
 
         std::byte* const buffer = m_head;
         m_head = advance(m_head);
@@ -1237,26 +1098,10 @@ public:
 
 namespace xtd
 {
-    enum class allocator_kind {
-        /* Default -- Still best throughput -- xtd::fixed_pool_resource */
-        fixed_pool_resource, 
-
-        #ifdef XTD_ALLOW_EXPERIMENTAL
-        arena_pool_resource,
-        unsynchronized_pool_resource,
-        #else
-        /* Experimental -- Using xtd::arena_pool_resource */
-        arena_pool_resource [[deprecated("arena_pool_resource support is experimental.")]],
-        /* Experimental -- Using std::pmr::unsynchronized_pool_resource */
-        unsynchronized_pool_resource [[deprecated("unsynchronized_pool_resource support is experimental.")]],
-        #endif
-    };
-
     struct pipe_options {
         std::size_t buffer_size = 1024 * 4;
         std::size_t resume_writer_threshold = 1024 * 32;
         std::size_t pause_writer_threshold = 1024 * 128;
-        allocator_kind allocator = allocator_kind::fixed_pool_resource;
     };
 
     class pipeline
@@ -1264,7 +1109,6 @@ namespace xtd
     private:
         friend class pipe_writer;
         friend class pipe_reader;
-        using memory_resource_ptr = std::unique_ptr<std::pmr::memory_resource>;
 
         struct data_available_predicate
         {
@@ -1293,9 +1137,7 @@ namespace xtd
         };
 
         // Larger/aligned objects first.
-        //xtd::fixed_buffer_pool m_data_segment_pool;
-        //std::pmr::unsynchronized_pool_resource m_allocator;
-        memory_resource_ptr m_allocator;
+        arena_pool_resource m_allocator;
         std::deque<data_segment> m_segments{};
 
         mutable std::mutex m_mutex{};
@@ -1464,7 +1306,7 @@ namespace xtd
 
         data_segment& get_segment() {
             if (m_segments.empty() || m_segments.back().full()) {
-                m_segments.emplace_back(m_buffer_size, *m_allocator);
+                m_segments.emplace_back(m_buffer_size, m_allocator);
                 m_actual_buffered_size += m_buffer_size;
             }
             return m_segments.back();
@@ -1567,7 +1409,6 @@ namespace xtd
             std::size_t pause_writer_threshold;
             std::size_t resume_writer_threshold;
             std::size_t max_pooled_segments;
-            allocator_kind allocator;
         };
 
         [[nodiscard]]
@@ -1595,37 +1436,11 @@ namespace xtd
                 .pause_writer_threshold = options.pause_writer_threshold,
                 .resume_writer_threshold = options.resume_writer_threshold,
                 .max_pooled_segments = max_pooled_segments,
-                .allocator = options.allocator,
             };
         }
 
-        [[nodiscard]]
-        memory_resource_ptr make_allocator([[maybe_unused]] const allocator_kind kind, const validated_options& options)
-        {
-            #ifdef XTD_ALLOW_EXPERIMENTAL
-            switch (kind) {
-                case allocator_kind::fixed_pool_resource:
-                    return std::make_unique<xtd::fixed_pool_resource>(options.buffer_size, options.max_pooled_segments);
-
-                case allocator_kind::arena_pool_resource:
-                    return std::make_unique<xtd::arena_pool_resource>(options.buffer_size, options.max_pooled_segments);
-                
-                case allocator_kind::unsynchronized_pool_resource:
-                    return std::make_unique<std::pmr::unsynchronized_pool_resource>(std::pmr::pool_options{
-                        .max_blocks_per_chunk = options.max_pooled_segments,
-                        .largest_required_pool_block = options.buffer_size
-                    });
-                    
-                    default:
-                    throw std::invalid_argument{"unsupported allocator kind"};
-                }
-            #else
-            return std::make_unique<xtd::fixed_pool_resource>(options.buffer_size, options.max_pooled_segments);
-            #endif
-        }
-
         explicit pipeline(const validated_options& options, validated_options_tag)
-            : m_allocator(make_allocator(options.allocator, options))
+            : m_allocator(options.buffer_size, options.max_pooled_segments)
             , m_pause_writer_threshold(options.pause_writer_threshold)
             , m_resume_writer_threshold(options.resume_writer_threshold)
             , m_buffer_size(options.buffer_size)

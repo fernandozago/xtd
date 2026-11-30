@@ -59,7 +59,6 @@ Cancellation support uses:
 Main public types:
 
 ```cpp
-xtd::allocator_kind
 xtd::pipe_options
 xtd::pipeline
 xtd::pipe_writer
@@ -68,7 +67,6 @@ xtd::read_result
 xtd::segmented_byte_view
 xtd::from_end
 xtd::position
-xtd::fixed_pool_resource
 xtd::arena_pool_resource
 xtd::byte_source
 xtd::pipe_utils
@@ -85,7 +83,6 @@ struct pipe_options {
     std::size_t buffer_size = 1024 * 4;
     std::size_t resume_writer_threshold = 1024 * 32;
     std::size_t pause_writer_threshold = 1024 * 128;
-    allocator_kind allocator = allocator_kind::fixed_pool_resource;
 };
 
 }
@@ -98,14 +95,10 @@ struct pipe_options {
 | `buffer_size` | Capacity of each internal data segment |
 | `resume_writer_threshold` | Compared with `buffer_size` when deciding whether to resume a paused writer |
 | `pause_writer_threshold` | Limit used to decide whether another full segment can be allocated |
-| `allocator` | Segment allocator selection; defaults to `allocator_kind::fixed_pool_resource` |
 
-`allocator_kind` also has `arena_pool_resource` and
-`unsynchronized_pool_resource` values. Define `XTD_ALLOW_EXPERIMENTAL` before
-including the header (consistently across translation units) to enable those
-allocator selections. Without it, those values are deprecated and the pipeline
-uses the fixed pool regardless of the selected value. With it, unsupported enum
-values cause `std::invalid_argument`.
+The pipeline always uses `arena_pool_resource` for its segments. The former
+`allocator` option, `allocator_kind`, and `fixed_pool_resource` have been removed;
+callers using allocator selection must remove that setting.
 
 ### Validation
 
@@ -114,6 +107,9 @@ Construction throws `std::invalid_argument` unless:
 - `buffer_size > 0`;
 - `pause_writer_threshold > 0`;
 - `resume_writer_threshold <= pause_writer_threshold`.
+
+Construction also throws `std::length_error` if the required arena size would
+overflow `std::size_t`; allocating the arena may throw `std::bad_alloc`.
 
 ### Current threshold policy
 
@@ -200,16 +196,18 @@ synchronization mechanism.
 
 ### Internal segment pooling
 
-The implementation stores data in fixed-size segments. The default
-`fixed_pool_resource` retains up to `ceil(pause_writer_threshold / buffer_size)`
-freed segment buffers. Snapshots expose segmented views without flattening.
+The implementation stores data in fixed-size segments. `arena_pool_resource`
+allocates one contiguous arena at pipeline construction, sized for
+`ceil(pause_writer_threshold / buffer_size)` segments. Snapshots expose segmented
+views without flattening.
 
-`fixed_pool_resource` and `arena_pool_resource` are also public
-`std::pmr::memory_resource` implementations, constructed with `(buffer_size,
-max_pool_size)`, both positive. The fixed pool exposes `pool_size()` and
-`max_pool_size()`; the arena is a fixed-capacity ring intended for FIFO
-allocations/deallocations and requires all buffers to be returned before its
-destruction. Define `PRINT_STATS` to print allocator statistics on destruction.
+`arena_pool_resource` is also a public `std::pmr::memory_resource`, constructed
+with positive `(buffer_size, max_pool_size)` values. It is a fixed-capacity ring
+for FIFO allocations and deallocations; all buffers must be returned before it
+is destroyed. Requests must match the configured buffer size and byte alignment.
+Invalid dimensions throw `std::invalid_argument`, a size overflow throws
+`std::length_error`, and unsupported or exhausted allocation requests throw
+`std::bad_alloc`. Define `PRINT_STATS` to print allocator statistics on destruction.
 
 The header also exposes `data_segment`, the internal non-copyable, non-movable
 storage unit. It is constructed with a positive buffer size and a memory

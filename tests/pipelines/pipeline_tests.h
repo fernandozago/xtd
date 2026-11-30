@@ -1,6 +1,5 @@
 #ifndef XTD_TESTS_PIPELINE_TESTS_H
 #define XTD_TESTS_PIPELINE_TESTS_H
-#define XTD_ALLOW_EXPERIMENTAL
 #include <xtd/pipelines.h>
 
 #include "../third_party/catch2/catch_amalgamated.hpp"
@@ -9,6 +8,7 @@
 #include <cstddef>
 #include <filesystem>
 #include <future>
+#include <limits>
 #include <print>
 #include <random>
 #include <sstream>
@@ -35,16 +35,10 @@ inline std::string tempFilePath(const std::string& fileName)
 
 TEST_CASE_METHOD(PipelineTests, "pipeline: multiple c_str writes are parsed into complete lines", "[pipeline]")
 {
-    const auto mode = GENERATE(
-        xtd::allocator_kind::arena_pool_resource,
-        xtd::allocator_kind::fixed_pool_resource,
-        xtd::allocator_kind::unsynchronized_pool_resource
-    );
-    CAPTURE(mode);
 
     const std::byte delimiter = std::byte{'\0'};
     const std::array<std::string, 3> expected = { "one", "two", "three" };
-    xtd::pipeline pipeline(xtd::pipe_options{.allocator = mode});
+    xtd::pipeline pipeline(xtd::pipe_options{});
 
     std::thread t([&]()
     {
@@ -79,13 +73,7 @@ TEST_CASE_METHOD(PipelineTests, "pipeline: multiple c_str writes are parsed into
 
 TEST_CASE_METHOD(PipelineTests, "pipeline: delayed character writes are parsed into complete lines", "[pipeline]")
 {
-    const auto mode = GENERATE(
-        xtd::allocator_kind::arena_pool_resource,
-        xtd::allocator_kind::fixed_pool_resource,
-        xtd::allocator_kind::unsynchronized_pool_resource
-    );
-    CAPTURE(mode);
-    xtd::pipeline pipeline(xtd::pipe_options{.allocator = mode});
+    xtd::pipeline pipeline(xtd::pipe_options{});
     
     std::thread producer([&]()
     {
@@ -135,14 +123,8 @@ TEST_CASE_METHOD(PipelineTests, "pipeline: delayed character writes are parsed i
 
 TEST_CASE_METHOD(PipelineTests, "pipeline: isCompleted set only after all data is consumed", "[pipeline]")
 {
-    const auto mode = GENERATE(
-        xtd::allocator_kind::arena_pool_resource,
-        xtd::allocator_kind::fixed_pool_resource,
-        xtd::allocator_kind::unsynchronized_pool_resource
-    );
-    CAPTURE(mode);
 
-    xtd::pipeline pipeline(xtd::pipe_options{.allocator = mode});
+    xtd::pipeline pipeline(xtd::pipe_options{});
     std::thread t([&]()
     {
         xtd::pipe_writer writer = xtd::pipe_writer(pipeline);
@@ -171,13 +153,7 @@ TEST_CASE_METHOD(PipelineTests, "pipeline: isCompleted set only after all data i
 
 TEST_CASE_METHOD(PipelineTests, "pipeline: message spans multiple buffers when exceeding buffer_size", "[pipeline]")
 {
-    const auto mode = GENERATE(
-        xtd::allocator_kind::arena_pool_resource,
-        xtd::allocator_kind::fixed_pool_resource,
-        xtd::allocator_kind::unsynchronized_pool_resource
-    );
-    CAPTURE(mode);
-    xtd::pipeline pipeline(xtd::pipe_options{ .buffer_size = 4, .allocator = mode });
+    xtd::pipeline pipeline(xtd::pipe_options{ .buffer_size = 4 });
     
     const std::string message("this_is_a_long_message_that_spans_many_buffers");
     
@@ -220,16 +196,26 @@ TEST_CASE_METHOD(PipelineTests, "pipe_options: rejects zero buffer size", "[pipe
 }
 
 
+TEST_CASE_METHOD(PipelineTests, "pipe_options: rejects an overflowing arena size", "[pipeline]")
+{
+    const std::size_t maximum = std::numeric_limits<std::size_t>::max();
+    CHECK_THROWS_AS(
+        xtd::pipeline(xtd::pipe_options{
+            .buffer_size = maximum / 2 + 1,
+            .resume_writer_threshold = 0,
+            .pause_writer_threshold = maximum,
+        }),
+        std::length_error
+    );
+}
+
 TEST_CASE_METHOD(PipelineTests, "pipe_options: supports pause_writer_threshold not multiple of buffer_size", "[pipeline]")
 {
-    const auto mode = GENERATE(
-        xtd::allocator_kind::arena_pool_resource,
-        xtd::allocator_kind::fixed_pool_resource,
-        xtd::allocator_kind::unsynchronized_pool_resource
-    );
-    CAPTURE(mode);
-
-    xtd::pipeline pipeline(xtd::pipe_options{.allocator = mode});
+    xtd::pipeline pipeline(xtd::pipe_options{
+        .buffer_size = 4,
+        .resume_writer_threshold = 8,
+        .pause_writer_threshold = 10,
+    });
 
     const std::string message = "0123456789";
 
@@ -258,14 +244,8 @@ TEST_CASE_METHOD(PipelineTests, "pipe_options: supports pause_writer_threshold n
 
 TEST_CASE_METHOD(PipelineTests, "Writer: rejects null data when length is non-zero", "[pipeline]")
 {
-    const auto mode = GENERATE(
-        xtd::allocator_kind::arena_pool_resource,
-        xtd::allocator_kind::fixed_pool_resource,
-        xtd::allocator_kind::unsynchronized_pool_resource
-    );
-    CAPTURE(mode);
 
-    xtd::pipeline pipeline(xtd::pipe_options{.allocator = mode});
+    xtd::pipeline pipeline(xtd::pipe_options{});
     xtd::pipe_writer writer = xtd::pipe_writer(pipeline);
 
     CHECK(writer.write(nullptr, 10) == 0);
@@ -329,16 +309,10 @@ TEST_CASE_METHOD(PipelineTests, "Writer: write after reader complete throws", "[
 
 TEST_CASE_METHOD(PipelineTests, "Writer: templated write with std::array<T, N>", "[pipeline]")
 {
-    const auto mode = GENERATE(
-        xtd::allocator_kind::arena_pool_resource,
-        xtd::allocator_kind::fixed_pool_resource,
-        xtd::allocator_kind::unsynchronized_pool_resource
-    );
-    CAPTURE(mode);
 
     const std::array<uint32_t, 3> values = { 0xDEADBEEF, 0xCAFEBABE, 0x12345678 };
 
-    xtd::pipeline pipeline(xtd::pipe_options{.allocator = mode});
+    xtd::pipeline pipeline(xtd::pipe_options{});
     {
         xtd::pipe_writer writer = xtd::pipe_writer(pipeline);
         CHECK(writer.write(values) == sizeof(values));
@@ -395,14 +369,8 @@ TEST_CASE_METHOD(PipelineTests, "Reader: read twice without advance throws", "[p
 
 TEST_CASE_METHOD(PipelineTests, "Reader: read_at_least returns buffered data", "[pipeline]")
 {
-    const auto mode = GENERATE(
-        xtd::allocator_kind::arena_pool_resource,
-        xtd::allocator_kind::fixed_pool_resource,
-        xtd::allocator_kind::unsynchronized_pool_resource
-    );
-    CAPTURE(mode);
 
-    xtd::pipeline pipeline(xtd::pipe_options{.allocator = mode});
+    xtd::pipeline pipeline(xtd::pipe_options{});
     xtd::pipe_writer writer = xtd::pipe_writer(pipeline);
     xtd::pipe_reader reader = xtd::pipe_reader(pipeline);
 
@@ -422,14 +390,8 @@ TEST_CASE_METHOD(PipelineTests, "Reader: read_at_least returns buffered data", "
 
 TEST_CASE_METHOD(PipelineTests, "Reader: advance rejects consumed greater than examined", "[pipeline]")
 {
-    const auto mode = GENERATE(
-        xtd::allocator_kind::arena_pool_resource,
-        xtd::allocator_kind::fixed_pool_resource,
-        xtd::allocator_kind::unsynchronized_pool_resource
-    );
-    CAPTURE(mode);
 
-    xtd::pipeline pipeline(xtd::pipe_options{.allocator = mode});
+    xtd::pipeline pipeline(xtd::pipe_options{});
     xtd::pipe_writer writer = xtd::pipe_writer(pipeline);
     CHECK(writer.write("abc") == 3);
     writer.complete();
@@ -472,14 +434,8 @@ TEST_CASE_METHOD(PipelineTests, "Reader: advance rejects examined offset beyond 
 
 TEST_CASE_METHOD(PipelineTests, "Reader: stale positions are rejected after a segment is returned to the pool and reused", "[pipeline]")
 {
-    const auto mode = GENERATE(
-        xtd::allocator_kind::arena_pool_resource,
-        xtd::allocator_kind::fixed_pool_resource,
-        xtd::allocator_kind::unsynchronized_pool_resource
-    );
-    CAPTURE(mode);
 
-    xtd::pipeline pipeline(xtd::pipe_options{ .buffer_size = 4, .allocator = mode });
+    xtd::pipeline pipeline(xtd::pipe_options{ .buffer_size = 4 });
 
     xtd::pipe_writer writer = xtd::pipe_writer(pipeline);
     xtd::pipe_reader reader = xtd::pipe_reader(pipeline);
@@ -509,14 +465,8 @@ TEST_CASE_METHOD(PipelineTests, "Reader: stale positions are rejected after a se
 
 TEST_CASE_METHOD(PipelineTests, "pipeline: Unconsumed data / examined behavior", "[pipeline]")
 {
-    const auto mode = GENERATE(
-        xtd::allocator_kind::arena_pool_resource,
-        xtd::allocator_kind::fixed_pool_resource,
-        xtd::allocator_kind::unsynchronized_pool_resource
-    );
-    CAPTURE(mode);
 
-    xtd::pipeline pipeline(xtd::pipe_options{.allocator = mode});
+    xtd::pipeline pipeline(xtd::pipe_options{});
     xtd::pipe_writer writer = xtd::pipe_writer(pipeline);
     xtd::pipe_reader reader = xtd::pipe_reader(pipeline);
 
@@ -550,14 +500,8 @@ TEST_CASE_METHOD(PipelineTests, "pipeline: Unconsumed data / examined behavior",
 
 TEST_CASE_METHOD(PipelineTests, "pipeline: not examining everything allows immediate reread of same data", "[pipeline]")
 {
-    const auto mode = GENERATE(
-        xtd::allocator_kind::arena_pool_resource,
-        xtd::allocator_kind::fixed_pool_resource,
-        xtd::allocator_kind::unsynchronized_pool_resource
-    );
-    CAPTURE(mode);
 
-    xtd::pipeline pipeline(xtd::pipe_options{.allocator = mode});
+    xtd::pipeline pipeline(xtd::pipe_options{});
     xtd::pipe_writer writer = xtd::pipe_writer(pipeline);
     writer.write("abc");
 
@@ -582,14 +526,8 @@ TEST_CASE_METHOD(PipelineTests, "pipeline: examined-all without consuming waits 
 {
     using namespace std::chrono_literals;
 
-    const auto mode = GENERATE(
-        xtd::allocator_kind::arena_pool_resource,
-        xtd::allocator_kind::fixed_pool_resource,
-        xtd::allocator_kind::unsynchronized_pool_resource
-    );
-    CAPTURE(mode);
 
-    xtd::pipeline pipeline(xtd::pipe_options{.allocator = mode});
+    xtd::pipeline pipeline(xtd::pipe_options{});
     xtd::pipe_writer writer = xtd::pipe_writer(pipeline);
     xtd::pipe_reader reader = xtd::pipe_reader(pipeline);
 
@@ -631,14 +569,8 @@ TEST_CASE_METHOD(PipelineTests, "pipeline: examined-all without consuming waits 
 
 TEST_CASE_METHOD(PipelineTests, "pipeline: read does not block when data arrives between read and advance", "[pipeline]")
 {
-    const auto mode = GENERATE(
-        xtd::allocator_kind::arena_pool_resource,
-        xtd::allocator_kind::fixed_pool_resource,
-        xtd::allocator_kind::unsynchronized_pool_resource
-    );
-    CAPTURE(mode);
 
-    xtd::pipeline pipeline(xtd::pipe_options{.allocator = mode});
+    xtd::pipeline pipeline(xtd::pipe_options{});
     xtd::pipe_writer writer = xtd::pipe_writer(pipeline);
     writer.write("abc");
     
@@ -675,12 +607,6 @@ TEST_CASE_METHOD(PipelineTests, "pipeline: read does not block when data arrives
 
 TEST_CASE_METHOD(PipelineTests, "pipeline: supports binary data containing null bytes", "[pipeline]")
 {
-    const auto mode = GENERATE(
-        xtd::allocator_kind::arena_pool_resource,
-        xtd::allocator_kind::fixed_pool_resource,
-        xtd::allocator_kind::unsynchronized_pool_resource
-    );
-    CAPTURE(mode);
 
     const std::vector<std::byte> expected{
         std::byte{0x41}, // A
@@ -692,7 +618,6 @@ TEST_CASE_METHOD(PipelineTests, "pipeline: supports binary data containing null 
     
     xtd::pipeline pipeline(xtd::pipe_options{
         .buffer_size = 2,
-        .allocator = mode
     });
     
     xtd::pipe_writer writer = xtd::pipe_writer(pipeline);
@@ -782,14 +707,8 @@ TEST_CASE_METHOD(PipelineTests, "pipeline: serializes and deserializes non trivi
 
     static_assert(!std::is_trivially_copyable_v<Message>);
 
-    const auto mode = GENERATE(
-        xtd::allocator_kind::arena_pool_resource,
-        xtd::allocator_kind::fixed_pool_resource,
-        xtd::allocator_kind::unsynchronized_pool_resource
-    );
-    CAPTURE(mode);
 
-    xtd::pipeline pipeline(xtd::pipe_options{.allocator = mode});
+    xtd::pipeline pipeline(xtd::pipe_options{});
     std::vector<Message> expected;
     expected.reserve(10);
     
@@ -839,14 +758,8 @@ TEST_CASE_METHOD(PipelineTests, "pipeline: serializes and deserializes non trivi
 
 TEST_CASE_METHOD(PipelineTests, "pipeline: completed read can still contain buffered data", "[pipeline]")
 {
-    const auto mode = GENERATE(
-        xtd::allocator_kind::arena_pool_resource,
-        xtd::allocator_kind::fixed_pool_resource,
-        xtd::allocator_kind::unsynchronized_pool_resource
-    );
-    CAPTURE(mode);
 
-    xtd::pipeline pipeline(xtd::pipe_options{.allocator = mode});
+    xtd::pipeline pipeline(xtd::pipe_options{});
     xtd::pipe_writer writer = xtd::pipe_writer(pipeline);
     writer.write("abc");
     writer.complete();
@@ -865,14 +778,8 @@ TEST_CASE_METHOD(PipelineTests, "pipeline: completed read can still contain buff
 
 TEST_CASE_METHOD(PipelineTests, "pipeline: writer complete wakes blocked reader", "[pipeline]")
 {
-    const auto mode = GENERATE(
-        xtd::allocator_kind::arena_pool_resource,
-        xtd::allocator_kind::fixed_pool_resource,
-        xtd::allocator_kind::unsynchronized_pool_resource
-    );
-    CAPTURE(mode);
 
-    xtd::pipeline pipeline(xtd::pipe_options{.allocator = mode});
+    xtd::pipeline pipeline(xtd::pipe_options{});
 
     auto future = std::async(std::launch::async, [&]()
     {
@@ -992,14 +899,8 @@ TEST_CASE_METHOD(PipelineTests, "Utility: threaded_copy_file_from_path streams f
         CHECK(written == fileSize);
     }
 
-    const auto mode = GENERATE(
-        xtd::allocator_kind::arena_pool_resource,
-        xtd::allocator_kind::fixed_pool_resource,
-        xtd::allocator_kind::unsynchronized_pool_resource
-    );
-    CAPTURE(mode);
 
-    xtd::pipeline pipeline(xtd::pipe_options{.allocator = mode});
+    xtd::pipeline pipeline(xtd::pipe_options{});
     xtd::pipe_writer writer = xtd::pipe_writer(pipeline);
     std::thread producer = xtd::pipe_utils::threaded_copy_file_from_path(path, writer); // start background file copying...
     const auto startedAt = std::chrono::steady_clock::now();
@@ -1058,12 +959,6 @@ TEST_CASE_METHOD(PipelineTests, "Utility: pipeline can write random text to a sl
         return text;
     };
 
-    const auto mode = GENERATE(
-        xtd::allocator_kind::arena_pool_resource,
-        xtd::allocator_kind::fixed_pool_resource,
-        xtd::allocator_kind::unsynchronized_pool_resource
-    );
-    CAPTURE(mode);
 
     const std::string expected = makeRandomText();
 
@@ -1071,7 +966,6 @@ TEST_CASE_METHOD(PipelineTests, "Utility: pipeline can write random text to a sl
         .buffer_size = bufferSize,
         .resume_writer_threshold = payloadSize,
         .pause_writer_threshold = payloadSize + bufferSize,
-        .allocator = mode
     });
 
     auto diskWriter = std::async(std::launch::async, [&]()
@@ -1145,18 +1039,11 @@ TEST_CASE_METHOD(PipelineTests, "pipeline: examined-all without consuming should
 {
     using namespace std::chrono_literals;
 
-    const auto mode = GENERATE(
-        xtd::allocator_kind::arena_pool_resource,
-        xtd::allocator_kind::fixed_pool_resource,
-        xtd::allocator_kind::unsynchronized_pool_resource
-    );
-    CAPTURE(mode);
 
     xtd::pipeline pipeline(xtd::pipe_options{
         .buffer_size = 4,
         .resume_writer_threshold = 4,
         .pause_writer_threshold = 8,
-        .allocator = mode
     });
 
     
@@ -1190,18 +1077,11 @@ TEST_CASE_METHOD(PipelineTests, "pipeline: reader advance() wakes blocked writer
 {
     using namespace std::chrono_literals;
 
-    const auto mode = GENERATE(
-        xtd::allocator_kind::arena_pool_resource,
-        xtd::allocator_kind::fixed_pool_resource,
-        xtd::allocator_kind::unsynchronized_pool_resource
-    );
-    CAPTURE(mode);
 
     xtd::pipeline pipeline(xtd::pipe_options{
         .buffer_size = 4,
         .resume_writer_threshold = 4,
         .pause_writer_threshold = 8,
-        .allocator = mode
     });
     
     auto producer = std::async(std::launch::async, [&]()
@@ -1236,18 +1116,11 @@ TEST_CASE_METHOD(PipelineTests, "pipeline: reader complete wakes blocked writer"
 {
     using namespace std::chrono_literals;
 
-    const auto mode = GENERATE(
-        xtd::allocator_kind::arena_pool_resource,
-        xtd::allocator_kind::fixed_pool_resource,
-        xtd::allocator_kind::unsynchronized_pool_resource
-    );
-    CAPTURE(mode);
 
     xtd::pipeline pipeline(xtd::pipe_options{
         .buffer_size = 4,
         .resume_writer_threshold = 4,
         .pause_writer_threshold = 8,
-        .allocator = mode
     });
     
     auto producer = std::async(std::launch::async, [&]()
@@ -1274,16 +1147,8 @@ TEST_CASE_METHOD(PipelineTests, "pipeline: reader complete wakes blocked writer"
 
 TEST_CASE_METHOD(PipelineTests, "Writer: null data with zero length is a no-op", "[pipeline]")
 {
-    const auto mode = GENERATE(
-        xtd::allocator_kind::arena_pool_resource,
-        xtd::allocator_kind::fixed_pool_resource,
-        xtd::allocator_kind::unsynchronized_pool_resource
-    );
-    CAPTURE(mode);
 
-    xtd::pipeline pipeline(xtd::pipe_options{
-        .allocator = mode
-    });
+    xtd::pipeline pipeline(xtd::pipe_options{});
     xtd::pipe_writer writer = xtd::pipe_writer(pipeline);
     xtd::pipe_reader reader = xtd::pipe_reader(pipeline);
 
@@ -1303,17 +1168,10 @@ TEST_CASE_METHOD(PipelineTests, "Writer: null data with zero length is a no-op",
 
 TEST_CASE_METHOD(PipelineTests, "Writer: write before advance appends into the same segment when space is available", "[pipeline]")
 {
-    const auto mode = GENERATE(
-        xtd::allocator_kind::arena_pool_resource,
-        xtd::allocator_kind::fixed_pool_resource,
-        xtd::allocator_kind::unsynchronized_pool_resource
-    );
-    CAPTURE(mode);
 
     // buffer_size > combined write length → both writes land in segment A
     xtd::pipeline pipeline(xtd::pipe_options{
         .buffer_size = 4096,
-        .allocator = mode
     });
     xtd::pipe_writer writer = xtd::pipe_writer(pipeline);
     writer.write("test");
@@ -1347,15 +1205,9 @@ TEST_CASE_METHOD(PipelineTests, "Writer: write before advance appends into the s
 
 TEST_CASE_METHOD(PipelineTests, "Writer: write before advance allocates a new segment when current segment is full", "[pipeline]")
 {
-    const auto mode = GENERATE(
-        xtd::allocator_kind::arena_pool_resource,
-        xtd::allocator_kind::fixed_pool_resource,
-        xtd::allocator_kind::unsynchronized_pool_resource
-    );
-    CAPTURE(mode);
 
     // buffer_size == first write length → segment A is full; second write needs segment B
-    xtd::pipeline pipeline(xtd::pipe_options{ .buffer_size = 4, .allocator = mode });
+    xtd::pipeline pipeline(xtd::pipe_options{ .buffer_size = 4 });
     xtd::pipe_writer writer = xtd::pipe_writer(pipeline);
     xtd::pipe_reader reader = xtd::pipe_reader(pipeline);
 
@@ -1386,14 +1238,8 @@ TEST_CASE_METHOD(PipelineTests, "Writer: write before advance allocates a new se
 
 TEST_CASE_METHOD(PipelineTests, "Reader: with buffer_size 4, consuming first byte keeps remaining segments readable with fresh slices", "[pipeline]")
 {
-    const auto mode = GENERATE(
-        xtd::allocator_kind::arena_pool_resource,
-        xtd::allocator_kind::fixed_pool_resource,
-        xtd::allocator_kind::unsynchronized_pool_resource
-    );
-    CAPTURE(mode);
 
-    xtd::pipeline pipeline(xtd::pipe_options{ .buffer_size = 4, .allocator = mode });
+    xtd::pipeline pipeline(xtd::pipe_options{ .buffer_size = 4 });
 
     xtd::pipe_writer writer = xtd::pipe_writer(pipeline);
     xtd::pipe_reader reader = xtd::pipe_reader(pipeline);
@@ -1521,18 +1367,12 @@ TEST_CASE_METHOD(PipelineTests, "Utility: threaded_copy_from with socket_reader 
 
 TEST_CASE_METHOD(PipelineTests, "Utility: threaded_copy_from with socket_reader completes when recv fails with non-EINTR error", "[pipeline]")
 {
-    const auto mode = GENERATE(
-        xtd::allocator_kind::arena_pool_resource,
-        xtd::allocator_kind::fixed_pool_resource,
-        xtd::allocator_kind::unsynchronized_pool_resource
-    );
-    CAPTURE(mode);
 
     // recv() on a socket that was never connected fails with ENOTCONN / WSAENOTCONN.
     const xtd::platform::socket_handle socket = xtd::platform::open_socket(AF_INET, SOCK_STREAM);
     REQUIRE(xtd::platform::is_valid_socket(socket));
 
-    xtd::pipeline pipeline(xtd::pipe_options{.allocator = mode});
+    xtd::pipeline pipeline(xtd::pipe_options{});
     xtd::pipe_reader reader = xtd::pipe_reader(pipeline);
     xtd::pipe_writer writer = xtd::pipe_writer(pipeline);
     std::thread copier = xtd::pipe_utils::threaded_copy_from(xtd::platform::socket_reader{socket}, writer, 16);
@@ -1553,12 +1393,6 @@ TEST_CASE_METHOD(PipelineTests, "Utility: threaded_copy_from with socket_reader 
 
 TEST_CASE_METHOD(PipelineTests, "Utility: threaded_copy_from with socket_reader copies split null-delimited records", "[pipeline]")
 {
-    const auto mode = GENERATE(
-        xtd::allocator_kind::arena_pool_resource,
-        xtd::allocator_kind::fixed_pool_resource,
-        xtd::allocator_kind::unsynchronized_pool_resource
-    );
-    CAPTURE(mode);
 
     const std::byte delimiter = std::byte{0x00};
     const std::vector<std::string> lines{
@@ -1632,7 +1466,7 @@ TEST_CASE_METHOD(PipelineTests, "Utility: threaded_copy_from with socket_reader 
     std::vector<std::string> received;
 
     {
-        xtd::pipeline pipeline(xtd::pipe_options{.allocator = mode});
+        xtd::pipeline pipeline(xtd::pipe_options{});
         xtd::pipe_writer writer = xtd::pipe_writer(pipeline);
         std::thread copier = xtd::pipe_utils::threaded_copy_from(platform::socket_reader{connectionSocket}, writer, 3);
         
@@ -1667,14 +1501,8 @@ TEST_CASE_METHOD(PipelineTests, "Utility: threaded_copy_from with socket_reader 
 
 TEST_CASE_METHOD(PipelineTests, "Memory: process RSS remains bounded after repeated write/read cycles", "[pipeline]")
 {
-    const auto mode = GENERATE(
-        xtd::allocator_kind::arena_pool_resource,
-        xtd::allocator_kind::fixed_pool_resource,
-        xtd::allocator_kind::unsynchronized_pool_resource
-    );
-    CAPTURE(mode);
 
-    auto runBatch = [mode](const std::size_t pipesCount)
+    auto runBatch = [](const std::size_t pipesCount)
     {
         constexpr std::size_t writesPerPipe = 24;
         constexpr std::size_t payloadSize = 4096;
@@ -1688,7 +1516,6 @@ TEST_CASE_METHOD(PipelineTests, "Memory: process RSS remains bounded after repea
                 .buffer_size = 4096, 
                 .resume_writer_threshold = bytesPerPipe, 
                 .pause_writer_threshold = bytesPerPipe + payloadSize, 
-                .allocator = mode 
             });
 
             xtd::pipe_writer writer = xtd::pipe_writer(pipeline);
@@ -1735,17 +1562,11 @@ TEST_CASE_METHOD(PipelineTests, "Memory: process RSS remains bounded after repea
 
 TEST_CASE_METHOD(PipelineTests, "pipeline: Feeds it self for 8GB of data", "[pipeline]")
 {
-    const auto mode = GENERATE(
-        xtd::allocator_kind::arena_pool_resource,
-        xtd::allocator_kind::fixed_pool_resource,
-        xtd::allocator_kind::unsynchronized_pool_resource
-    );
-    CAPTURE(mode);
 
     const auto startedAt = std::chrono::steady_clock::now();
 
     const std::size_t totalBytes = 8ULL * 1024 * 1024 * 1024;
-    xtd::pipeline pipeline(xtd::pipe_options{.allocator = mode});
+    xtd::pipeline pipeline(xtd::pipe_options{});
     xtd::pipe_writer writer = xtd::pipe_writer(pipeline);
     writer.write(std::string(1024 * 16, 'A'));
 
@@ -1776,17 +1597,10 @@ TEST_CASE_METHOD(PipelineTests, "pipeline: Feeds it self for 8GB of data", "[pip
 TEST_CASE_METHOD(PipelineTests, "pipeline: same-thread write-before-advance can block until advance with small thresholds", "[pipeline]")
 {
     using namespace std::chrono_literals;
-    const auto mode = GENERATE(
-        xtd::allocator_kind::arena_pool_resource,
-        xtd::allocator_kind::fixed_pool_resource,
-        xtd::allocator_kind::unsynchronized_pool_resource
-    );
-    CAPTURE(mode);
     xtd::pipeline pipeline(xtd::pipe_options{
         .buffer_size = 4,
         .resume_writer_threshold = 4,
         .pause_writer_threshold = 8,
-        .allocator = mode,
     });
 
     xtd::pipe_writer writer = xtd::pipe_writer(pipeline);
@@ -1828,18 +1642,11 @@ TEST_CASE_METHOD(PipelineTests, "pipeline: writer pauses exactly at pause thresh
 {
     using namespace std::chrono_literals;
 
-    const auto mode = GENERATE(
-        xtd::allocator_kind::arena_pool_resource,
-        xtd::allocator_kind::fixed_pool_resource,
-        xtd::allocator_kind::unsynchronized_pool_resource
-    );
-    CAPTURE(mode);
 
     xtd::pipeline pipeline(xtd::pipe_options{
         .buffer_size = 4,
         .resume_writer_threshold = 4,
         .pause_writer_threshold = 8,
-        .allocator = mode,
     });
 
     xtd::pipe_writer writer = xtd::pipe_writer(pipeline);
@@ -1876,14 +1683,8 @@ TEST_CASE_METHOD(PipelineTests, "pipeline: writer pauses exactly at pause thresh
 
 TEST_CASE_METHOD(PipelineTests, "deserialize windows strings with CRLF line endings", "[pipeline]")
 {
-    const auto mode = GENERATE(
-        xtd::allocator_kind::arena_pool_resource,
-        xtd::allocator_kind::fixed_pool_resource,
-        xtd::allocator_kind::unsynchronized_pool_resource
-    );
-    CAPTURE(mode);
 
-    xtd::pipeline pipe(xtd::pipe_options{.allocator = mode});
+    xtd::pipeline pipe(xtd::pipe_options{});
     xtd::pipe_writer writer = xtd::pipe_writer(pipe);
     xtd::pipe_reader reader = xtd::pipe_reader(pipe);
 
@@ -1918,15 +1719,8 @@ TEST_CASE_METHOD(PipelineTests, "deserialize windows strings with CRLF line endi
 
 TEST_CASE_METHOD(PipelineTests, "pipeline docs example B: delimiter parser across segmented buffers", "[pipeline]")
 {
-    const auto mode = GENERATE(
-        xtd::allocator_kind::arena_pool_resource,
-        xtd::allocator_kind::fixed_pool_resource,
-        xtd::allocator_kind::unsynchronized_pool_resource
-    );
-    CAPTURE(mode);
     xtd::pipeline pipe(xtd::pipe_options{
         .buffer_size = 3,
-        .allocator = mode,
     });
     xtd::pipe_writer writer = xtd::pipe_writer(pipe);
     xtd::pipe_reader reader = xtd::pipe_reader(pipe);
@@ -1960,17 +1754,10 @@ TEST_CASE_METHOD(PipelineTests, "pipeline docs example B: delimiter parser acros
 TEST_CASE_METHOD(PipelineTests, "pipeline docs example C: backpressure with producer thread", "[pipeline]")
 {
     using namespace std::chrono_literals;
-    const auto mode = GENERATE(
-        xtd::allocator_kind::arena_pool_resource,
-        xtd::allocator_kind::fixed_pool_resource,
-        xtd::allocator_kind::unsynchronized_pool_resource
-    );
-    CAPTURE(mode);
     xtd::pipeline pipe(xtd::pipe_options{
         .buffer_size = 4,
         .resume_writer_threshold = 4,
         .pause_writer_threshold = 8,
-        .allocator = mode,
     });
 
     xtd::pipe_writer writer = xtd::pipe_writer(pipe);
@@ -2004,13 +1791,7 @@ TEST_CASE_METHOD(PipelineTests, "pipeline docs example C: backpressure with prod
 
 TEST_CASE_METHOD(PipelineTests, "pipeline docs convenience overload: advance(sequence) maps to consumed=begin examined=end", "[pipeline]")
 {
-    const auto mode = GENERATE(
-        xtd::allocator_kind::arena_pool_resource,
-        xtd::allocator_kind::fixed_pool_resource,
-        xtd::allocator_kind::unsynchronized_pool_resource
-    );
-    CAPTURE(mode);
-    xtd::pipeline pipe(xtd::pipe_options{.allocator = mode});
+    xtd::pipeline pipe(xtd::pipe_options{});
     xtd::pipe_writer writer = xtd::pipe_writer(pipe);
     xtd::pipe_reader reader = xtd::pipe_reader(pipe);
 
@@ -2038,13 +1819,7 @@ TEST_CASE_METHOD(PipelineTests, "pipeline docs convenience overload: advance(seq
 
 TEST_CASE_METHOD(PipelineTests, "pipeline docs reader complete invalidates pending read", "[pipeline]")
 {
-    const auto mode = GENERATE(
-        xtd::allocator_kind::arena_pool_resource,
-        xtd::allocator_kind::fixed_pool_resource,
-        xtd::allocator_kind::unsynchronized_pool_resource
-    );
-    CAPTURE(mode);
-    xtd::pipeline pipe(xtd::pipe_options{.allocator = mode});
+    xtd::pipeline pipe(xtd::pipe_options{});
     xtd::pipe_writer writer = xtd::pipe_writer(pipe);
     xtd::pipe_reader reader = xtd::pipe_reader(pipe);
 
@@ -2065,17 +1840,10 @@ TEST_CASE_METHOD(PipelineTests, "pipeline docs reader complete invalidates pendi
 TEST_CASE_METHOD(PipelineTests, "pipeline: equal pause and resume thresholds resume after a full segment is released", "[pipeline]")
 {
     using namespace std::chrono_literals;
-    const auto mode = GENERATE(
-        xtd::allocator_kind::arena_pool_resource,
-        xtd::allocator_kind::fixed_pool_resource,
-        xtd::allocator_kind::unsynchronized_pool_resource
-    );
-    CAPTURE(mode);
     xtd::pipeline pipe(xtd::pipe_options{
         .buffer_size = 64,
         .resume_writer_threshold = 128,
         .pause_writer_threshold = 128,
-        .allocator = mode,
     });
 
     xtd::pipe_writer writer = xtd::pipe_writer(pipe);
@@ -2114,17 +1882,10 @@ TEST_CASE_METHOD(PipelineTests, "pipeline: equal pause and resume thresholds res
 TEST_CASE_METHOD(PipelineTests, "pipeline: paused writer resumes only after full segment is returned to pool", "[pipeline]")
 {
     using namespace std::chrono_literals;
-    const auto mode = GENERATE(
-        xtd::allocator_kind::arena_pool_resource,
-        xtd::allocator_kind::fixed_pool_resource,
-        xtd::allocator_kind::unsynchronized_pool_resource
-    );
-    CAPTURE(mode);
     xtd::pipeline pipe(xtd::pipe_options{
         .buffer_size = 64,
         .resume_writer_threshold = 128,
         .pause_writer_threshold = 128,
-        .allocator = mode,
     });
 
     xtd::pipe_writer writer = xtd::pipe_writer(pipe);
@@ -2168,17 +1929,10 @@ TEST_CASE_METHOD(PipelineTests, "pipeline: paused writer resumes only after full
 TEST_CASE_METHOD(PipelineTests, "pipeline: non-multiple pause threshold resumes only after full segment is returned", "[pipeline]")
 {
     using namespace std::chrono_literals;
-    const auto mode = GENERATE(
-        xtd::allocator_kind::arena_pool_resource,
-        xtd::allocator_kind::fixed_pool_resource,
-        xtd::allocator_kind::unsynchronized_pool_resource
-    );
-    CAPTURE(mode);
     xtd::pipeline pipe(xtd::pipe_options{
         .buffer_size = 4,
         .resume_writer_threshold = 10,
         .pause_writer_threshold = 10,
-        .allocator = mode,
     });
 
     xtd::pipe_writer writer = xtd::pipe_writer(pipe);
@@ -2223,17 +1977,10 @@ TEST_CASE_METHOD(PipelineTests, "pipeline: non-multiple pause threshold resumes 
 TEST_CASE_METHOD(PipelineTests, "pipeline: full writer does not busy-spin with equal thresholds", "[pipeline]")
 {
     using namespace std::chrono_literals;
-    const auto mode = GENERATE(
-        xtd::allocator_kind::arena_pool_resource,
-        xtd::allocator_kind::fixed_pool_resource,
-        xtd::allocator_kind::unsynchronized_pool_resource
-    );
-    CAPTURE(mode);
     xtd::pipeline pipe(xtd::pipe_options{
         .buffer_size = 64,
         .resume_writer_threshold = 128,
         .pause_writer_threshold = 128,
-        .allocator = mode,
     });
 
     xtd::pipe_writer writer = xtd::pipe_writer(pipe);
@@ -2292,17 +2039,10 @@ TEST_CASE_METHOD(PipelineTests, "pipeline: full writer does not busy-spin with e
 TEST_CASE_METHOD(PipelineTests, "pipeline: large write blocks mid-call when pause threshold is reached", "[pipeline]")
 {
     using namespace std::chrono_literals;
-    const auto mode = GENERATE(
-        xtd::allocator_kind::arena_pool_resource,
-        xtd::allocator_kind::fixed_pool_resource,
-        xtd::allocator_kind::unsynchronized_pool_resource
-    );
-    CAPTURE(mode);
     xtd::pipeline pipe(xtd::pipe_options{
         .buffer_size = 64,
         .resume_writer_threshold = 64,
         .pause_writer_threshold = 128,
-        .allocator = mode,
     });
 
     xtd::pipe_writer writer = xtd::pipe_writer(pipe);
@@ -2343,17 +2083,10 @@ TEST_CASE_METHOD(PipelineTests, "pipeline: large write blocks mid-call when paus
 TEST_CASE_METHOD(PipelineTests, "pipeline: equal pause and resume thresholds exercise writer repause path", "[pipeline]")
 {
     using namespace std::chrono_literals;
-    const auto mode = GENERATE(
-        xtd::allocator_kind::arena_pool_resource,
-        xtd::allocator_kind::fixed_pool_resource,
-        xtd::allocator_kind::unsynchronized_pool_resource
-    );
-    CAPTURE(mode);
     xtd::pipeline pipe(xtd::pipe_options{
         .buffer_size = 64,
         .resume_writer_threshold = 128,
         .pause_writer_threshold = 128,
-        .allocator = mode,
     });
 
     xtd::pipe_writer writer = xtd::pipe_writer(pipe);
@@ -2481,21 +2214,19 @@ struct test_data_trivially_copyable
     }
 
     void print() const;
-    static void test(std::istream& source, xtd::allocator_kind allocator);
+    static void test(std::istream& source);
 };
 
 static_assert(std::is_trivially_copyable_v<test_data_trivially_copyable>);
 static_assert(std::is_trivially_copyable_v<test_data_trivially_copyable::nested_data>);
 static_assert(std::is_trivially_copyable_v<test_data_trivially_copyable::trivial_union>);
 
-inline void test_data_trivially_copyable::test(std::istream& source, xtd::allocator_kind allocator)
+inline void test_data_trivially_copyable::test(std::istream& source)
 {
     constexpr std::size_t expected_count = 1'000;
     std::vector<test_data_trivially_copyable> expected_values(expected_count);
 
-    xtd::pipeline pipeline(xtd::pipe_options{
-        .allocator = allocator,
-    });
+    xtd::pipeline pipeline(xtd::pipe_options{});
     std::future<std::size_t> producer = std::async(std::launch::async,
         [&pipeline, &source, &expected_values] {
             std::size_t written_count = 0;
@@ -2675,31 +2406,17 @@ inline std::istringstream make_byte_stream(bool random_bytes)
 
 TEST_CASE_METHOD(PipelineTests, "Use a random byte stream as source to test trivially copyable struct serialization and deserialization", "[pipeline]")
 {
-    const auto mode = GENERATE(
-        xtd::allocator_kind::arena_pool_resource,
-        xtd::allocator_kind::fixed_pool_resource,
-        xtd::allocator_kind::unsynchronized_pool_resource
-    );
-
-    CAPTURE(mode);
 
     std::istringstream random = make_byte_stream(true);
-    test_data_trivially_copyable::test(random, mode);
+    test_data_trivially_copyable::test(random);
 }
 
 
 TEST_CASE_METHOD(PipelineTests, "Use a zero byte stream as source to test trivially copyable struct serialization and deserialization", "[pipeline]")
 {
-    const auto mode = GENERATE(
-        xtd::allocator_kind::arena_pool_resource,
-        xtd::allocator_kind::fixed_pool_resource,
-        xtd::allocator_kind::unsynchronized_pool_resource
-    );
-
-    CAPTURE(mode);
 
     std::istringstream zero = make_byte_stream(false);
-    test_data_trivially_copyable::test(zero, mode);
+    test_data_trivially_copyable::test(zero);
 }
 
 } // namespace xtd_pipeline_tests

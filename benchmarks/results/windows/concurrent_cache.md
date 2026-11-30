@@ -6,7 +6,7 @@ Machine Spec:
 
 |            ns/items |             items/s |    err% |     total | xtd::concurrent_cache throughput
 |--------------------:|--------------------:|--------:|----------:|:---------------------------------
-|              736.93 |        1,356,985.00 |   27.1% |     11.73 | :wavy_dash: `insert_or_assign` (Unstable with ~456,728.1 iters. Increase `minEpochIterations` to e.g. 4567281)
-|              675.65 |        1,480,051.81 |   28.8% |     10.63 | :wavy_dash: `get_or_create(ttl: 0ms)` (Unstable with ~417,813.7 iters. Increase `minEpochIterations` to e.g. 4178137)
-|            1,022.05 |          978,425.88 |   22.7% |     11.51 | :wavy_dash: `get_or_create(ttl: 1ms)` (Unstable with ~321,637.6 iters. Increase `minEpochIterations` to e.g. 3216376)
-|              683.75 |        1,462,520.97 |   22.7% |     12.08 | :wavy_dash: `get / pre-populated-cache` (Unstable with ~492,242.3 iters. Increase `minEpochIterations` to e.g. 4922423)
+|              753.20 |        1,327,669.81 |   29.6% |     11.42 | :wavy_dash: `insert_or_assign` (Unstable with ~417,516.1 iters. Increase `minEpochIterations` to e.g. 4175161)
+|              761.06 |        1,313,960.87 |   26.3% |     10.66 | :wavy_dash: `get_or_create(ttl: 0ms)` (Unstable with ~405,132.0 iters. Increase `minEpochIterations` to e.g. 4051320)
+|            1,060.60 |          942,859.65 |   25.4% |     11.46 | :wavy_dash: `get_or_create(ttl: 1ms)` (Unstable with ~305,972.0 iters. Increase `minEpochIterations` to e.g. 3059720)
+|              724.54 |        1,380,179.73 |   27.0% |     11.78 | :wavy_dash: `get / pre-populated-cache` (Unstable with ~469,130.4 iters. Increase `minEpochIterations` to e.g. 4691304)

@@ -50,7 +50,7 @@
      channels.h         channel<T>, channel_reader, channel_writer
      concurrent_cache.h concurrent_cache<K, V>
      pipelines.h        pipeline, pipe_reader/writer, segmented_byte_view,
-                        allocators, pipe_utils (files and any byte source;
+                        arena_pool_resource, pipe_utils (files and any byte source;
                         sockets via platform::socket_reader)
      logging.h          logger, LOG_* macros, console, file and
                         OpenTelemetry sinks (curl/native transports)

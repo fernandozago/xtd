@@ -73,8 +73,7 @@ public:
 
 void benchmark(
     ankerl::nanobench::Bench& bench,
-    const std::size_t write_chunk_size,
-    const xtd::allocator_kind allocator)
+    const std::size_t write_chunk_size)
 {
     assert(write_chunk_size > 0);
 
@@ -93,15 +92,7 @@ void benchmark(
             return static_cast<std::byte>(distribution(generator));
         });
 
-    const std::string allocator_name =
-        allocator == xtd::allocator_kind::fixed_pool_resource
-            ? "fixed_pool_resource"
-            : "arena_pool_resource";
-
-    // Create pipeline with explicit allocator selection.
-    xtd::pipeline pipeline(xtd::pipe_options{
-        .allocator = allocator,
-    });
+    xtd::pipeline pipeline;
 
     // Start consumer thread before starting the benchmark
     std::latch latch(1);
@@ -111,8 +102,7 @@ void benchmark(
     xtd::pipe_writer writer = xtd::pipe_writer(pipeline);
     std::size_t total_bytes_written = 0;
     std::string bench_name = std::format(
-        "{} / {} KB writes",
-        allocator_name,
+        "arena_pool_resource / {} KB writes",
         write_chunk_size / static_cast<double>(bytes_per_kb));
     bench
         .batch(bytes_to_mb(write_chunk_size))
@@ -156,8 +146,7 @@ int run_pipelines_benchmark()
         .unit("MB");
 
     for (const std::size_t write_chunk_size : chunks) {
-        benchmark(bench, write_chunk_size, xtd::allocator_kind::fixed_pool_resource);
-        benchmark(bench, write_chunk_size, xtd::allocator_kind::arena_pool_resource);
+        benchmark(bench, write_chunk_size);
     }
 
     // Uncomment for detailed JSON output
