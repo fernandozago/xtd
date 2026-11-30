@@ -251,11 +251,9 @@ cache_value<value_t> get(const key_t& key) const;
 Returns the cached value for `key`, or `nullptr` on a miss or expired entry.
 
 - Looks up the entry under a **shared lock**. If it has expired, rechecks under
-  an exclusive lock and returns `nullptr`.
-- In the current implementation, that cleanup recheck leaves an entry that is
-  still expired in storage; if another thread has replaced it with a live entry,
-  the recheck can remove that replacement instead. Use `purge_expired` for
-  reliable expired-entry reclamation.
+  an exclusive lock, removes it if still expired, and returns `nullptr`.
+- A live replacement inserted before the recheck is preserved; the current call
+  still returns `nullptr`.
 - The returned `cache_value` remains valid until all callers release it,
   regardless of subsequent cache mutations.
 
@@ -390,9 +388,9 @@ Scans all shards and removes all entries whose TTL has elapsed.
 Returns the number of entries removed.
 
 Expiration is lazy by default: expired entries are not removed merely because
-they have expired. `get_or_create` can replace an expired entry, while
-`purge_expired` removes expired entries across all shards. Call it periodically
-if memory reclamation of stale entries is important.
+they have expired. `get` removes an expired entry it encounters, and
+`get_or_create` can replace it. `purge_expired` removes expired entries across
+all shards. Call it periodically if memory reclamation of stale entries is important.
 
 ```cpp
 const std::size_t removed = cache.purge_expired();
@@ -442,14 +440,14 @@ An entry expires when `clock_t::now() >= insert_time + ttl`.
 
 Expiration is checked at access time:
 
-- `get` returns `nullptr` for an expired entry; see its description above for
-  the current cleanup behavior.
+- `get` returns `nullptr` for an expired entry and removes it if still expired
+  on recheck.
 - `contains` returns `false` for an expired entry.
 - `get_or_create` treats an expired entry as a miss and re-invokes the factory.
 - `size` and `empty` exclude expired entries from their results.
 
-Expired entries are not automatically removed from storage. Use `purge_expired`
-to reclaim memory held by stale entries that have not been replaced or erased.
+Expired entries are not removed solely by the passage of time. Use `purge_expired`
+to reclaim stale entries that have not been accessed, replaced or erased.
 
 ### Custom clock
 
@@ -557,6 +555,7 @@ or replacements affecting the same key.
 
 An expired entry can continue to occupy memory until one of:
 
+- `get` observes and removes it;
 - `purge_expired` removes it;
 - `get_or_create` observes it and replaces it;
 - `insert_or_assign` replaces it;

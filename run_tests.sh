@@ -86,18 +86,13 @@ echo
 # --- Build ----------------------------------------------------------------------------
 cmake --preset "${PRESET}"
 
-if (( run_all )); then
-    # Also builds xtd_header_check (every public header must compile on its own).
-    cmake --build --preset "${PRESET}" -j "$(nproc)"
-else
-    build_targets=()
-    for lib in "${libs[@]}"; do build_targets+=("xtd_test_${lib}"); done
-    cmake --build --preset "${PRESET}" -j "$(nproc)" --target "${build_targets[@]}"
-fi
+# Single executable: every suite plus the header self-containment check.
+cmake --build --preset "${PRESET}" -j "$(nproc)" --target xtd_tests
 
 # --- Test -----------------------------------------------------------------------------
-# CTest test names match the suite names (tests/<name>.cpp -> test "<name>").
-ctest_args=(--preset "${PRESET}")
+# CTest test names match the suite names (tests/<name>.cpp -> test "<name>"),
+# each one runs `xtd_tests --lib=<name>`.
+ctest_args=(--preset "${PRESET}" --no-tests=error)
 if (( ! run_all )); then
     ctest_args+=(--tests-regex "^($(IFS='|'; echo "${libs[*]}"))\$")
 fi

@@ -139,18 +139,13 @@ try {
     # --- Build ------------------------------------------------------------------------
     Invoke-CMake @('--preset', 'windows-tests')
 
-    if ($runAll) {
-        # Also builds xtd_header_check (every public header must compile on its own).
-        Invoke-CMake @('--build', '--preset', $Preset, '--parallel')
-    }
-    else {
-        $buildTargets = @($libs | ForEach-Object { "xtd_test_$_" })
-        Invoke-CMake (@('--build', '--preset', $Preset, '--parallel', '--target') + $buildTargets)
-    }
+    # Single executable: every suite plus the header self-containment check.
+    Invoke-CMake @('--build', '--preset', $Preset, '--parallel', '--target', 'xtd_tests')
 
     # --- Test -------------------------------------------------------------------------
-    # CTest test names match the suite names (tests\<name>.cpp -> test "<name>").
-    $ctestArgs = @('--preset', $Preset)
+    # CTest test names match the suite names (tests\<name>.cpp -> test "<name>"),
+    # each one runs `xtd_tests --lib=<name>`.
+    $ctestArgs = @('--preset', $Preset, '--no-tests=error')
     if (-not $runAll) {
         $ctestArgs += @('--tests-regex', "^($($libs -join '|'))$")
     }

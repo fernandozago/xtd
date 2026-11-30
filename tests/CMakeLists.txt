@@ -2,53 +2,17 @@
 # Unit tests (Catch2 v3 amalgamated)
 # -----------------------------------------------------------------------------
 
-add_library(xtd_catch2 STATIC third_party/catch2/catch_amalgamated.cpp)
-target_include_directories(xtd_catch2 SYSTEM PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/third_party/catch2")
-target_compile_features(xtd_catch2 PUBLIC cxx_std_23)
-if(MSVC)
-    target_compile_options(xtd_catch2 PRIVATE /bigobj /utf-8)
+# Compile the bundled Catch2 implementation directly into xtd_tests.
+set(catch2_source "${CMAKE_CURRENT_SOURCE_DIR}/third_party/catch2/catch_amalgamated.cpp")
+set_property(SOURCE "${catch2_source}" APPEND PROPERTY COMPILE_DEFINITIONS CATCH_AMALGAMATED_CUSTOM_MAIN)
+if(NOT MSVC)
+    set_property(SOURCE "${catch2_source}" APPEND PROPERTY COMPILE_OPTIONS -w)
 endif()
 
 include(XtdSourceHeaders)
 
 set(XTD_TEST_RESULTS_DIR "${PROJECT_BINARY_DIR}/test-results")
 file(MAKE_DIRECTORY "${XTD_TEST_RESULTS_DIR}")
-
-# One executable per top-level tests/*.cpp file: xtd_test_<name>
-file(GLOB XTD_TEST_SOURCES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/*.cpp")
-
-foreach(source IN LISTS XTD_TEST_SOURCES)
-    get_filename_component(name "${source}" NAME_WE)
-    set(target "xtd_test_${name}")
-
-    # Headers only #included by the .cpp are listed as sources so IDEs show them.
-    xtd_collect_local_headers(test_headers "${source}" EXCLUDE "/third_party/catch2/")
-
-    add_executable(${target} "${source}" ${test_headers})
-    source_group(TREE "${CMAKE_CURRENT_SOURCE_DIR}" FILES "${source}" ${test_headers})
-    target_include_directories(${target} PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
-    target_link_libraries(${target} PRIVATE xtd_catch2)
-
-    xtd_configure_executable(${target})
-    xtd_enable_warnings(${target})
-    xtd_enable_coverage(${target})
-
-    set_target_properties(${target} PROPERTIES FOLDER "tests")
-
-    add_test(
-        NAME ${name}
-        COMMAND ${target}
-            --reporter console::out=-
-            --reporter "junit::out=${XTD_TEST_RESULTS_DIR}/${name}.xml"
-    )
-
-    set_tests_properties(${name} PROPERTIES LABELS "unit")
-endforeach()
-
-if(WIN32)
-    # Process memory statistics (GetProcessMemoryInfo) used by the pipeline memory tests.
-    target_link_libraries(xtd_test_pipelines PRIVATE psapi)
-endif()
 
 # -----------------------------------------------------------------------------
 # Self-containment check: every public header must compile on its own, as the
@@ -63,10 +27,52 @@ foreach(header IN LISTS XTD_PUBLIC_HEADERS)
     list(APPEND header_check_sources "${check_source}")
 endforeach()
 
-add_library(xtd_header_check OBJECT ${header_check_sources})
-xtd_configure_executable(xtd_header_check)
-xtd_enable_warnings(xtd_header_check)
-set_target_properties(xtd_header_check PROPERTIES FOLDER "tests")
+# -----------------------------------------------------------------------------
+# xtd_tests: one executable with every suite (tests/<suite>.cpp) plus the header
+# self-containment check. `xtd_tests --lib=a,b` runs only the listed suites.
+# -----------------------------------------------------------------------------
+file(GLOB XTD_TEST_SOURCES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/*.cpp")
+list(REMOVE_ITEM XTD_TEST_SOURCES "${CMAKE_CURRENT_SOURCE_DIR}/main.cpp")
+
+set(XTD_TEST_SUITES "")
+set(test_sources "${CMAKE_CURRENT_SOURCE_DIR}/main.cpp")
+set(test_headers "")
+foreach(source IN LISTS XTD_TEST_SOURCES)
+    get_filename_component(name "${source}" NAME_WE)
+    list(APPEND XTD_TEST_SUITES "${name}")
+    list(APPEND test_sources "${source}")
+    # Headers only #included by the .cpp are listed as sources so IDEs show them.
+    xtd_collect_local_headers(suite_headers "${source}" EXCLUDE "/third_party/catch2/")
+    list(APPEND test_headers ${suite_headers})
+endforeach()
+list(REMOVE_DUPLICATES test_headers)
+
+add_executable(xtd_tests ${test_sources} ${test_headers} ${header_check_sources} "${catch2_source}")
+source_group(TREE "${CMAKE_CURRENT_SOURCE_DIR}" FILES ${test_sources} ${test_headers})
+source_group("header_check" FILES ${header_check_sources})
+source_group("third_party\\catch2" FILES "${catch2_source}")
+target_include_directories(xtd_tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
+target_include_directories(xtd_tests SYSTEM PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/third_party/catch2")
+if(WIN32)
+    # Process memory statistics (GetProcessMemoryInfo) used by the pipeline memory tests.
+    target_link_libraries(xtd_tests PRIVATE psapi)
+endif()
+
+xtd_configure_executable(xtd_tests)
+xtd_enable_warnings(xtd_tests)
+xtd_enable_coverage(xtd_tests)
+set_target_properties(xtd_tests PROPERTIES FOLDER "tests")
+
+# One ctest entry per suite: `ctest -R <suite>`.
+foreach(name IN LISTS XTD_TEST_SUITES)
+    add_test(
+        NAME ${name}
+        COMMAND xtd_tests --lib=${name}
+            --reporter console::out=-
+            --reporter "junit::out=${XTD_TEST_RESULTS_DIR}/${name}.xml"
+    )
+    set_tests_properties(${name} PROPERTIES LABELS "unit")
+endforeach()
 
 # -----------------------------------------------------------------------------
 # Coverage report (XTD_ENABLE_COVERAGE=ON, GCC): `--target coverage`

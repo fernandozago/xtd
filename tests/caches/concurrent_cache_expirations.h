@@ -85,6 +85,24 @@ TEST_CASE_METHOD(ConcurrentCacheExpirationTests, "cache_entry_opts insert_or_ass
     CHECK(cache.empty());
 }
 
+TEST_CASE_METHOD(ConcurrentCacheExpirationTests, "get removes expired entries without removing live entries")
+{
+    manual_clock::reset();
+    concurrent_cache_expirations_test<int, int> cache;
+
+    auto expired = cache.insert_or_assign(1, xtd::cache_entry_opts{5ms}, 10);
+    std::weak_ptr<const int> expired_weak = expired;
+    expired.reset();
+    const auto live = cache.insert_or_assign(2, xtd::cache_entry_opts{10ms}, 20);
+
+    manual_clock::advance(5ms);
+    CHECK_FALSE(cache.get(1));
+    CHECK(expired_weak.expired());
+    CHECK(cache.purge_expired() == 0);
+    CHECK(cache.get(2) == live);
+    CHECK(cache.size() == 1);
+}
+
 TEST_CASE_METHOD(ConcurrentCacheExpirationTests, "cache_entry_opts allows non-negative ttl")
 {
     CHECK_NOTHROW(xtd::cache_entry_opts{0ms});

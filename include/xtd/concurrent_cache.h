@@ -198,7 +198,7 @@ public:
             std::unique_lock lock{shard.mutex};
             const auto it = shard.values.find(key);
 
-            if (it != shard.values.end() && !it->second.expired()) {
+            if (it != shard.values.end() && it->second.expired()) {
                 expired_entry = shard.values.extract(it);   
             }
         }
