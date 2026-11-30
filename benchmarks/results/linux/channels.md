@@ -12,14 +12,14 @@ Recommendations
 
 |             ns/item |              item/s |    err% |     total | xtd::channel throughput
 |--------------------:|--------------------:|--------:|----------:|:------------------------
-|               15.75 |       63,486,314.75 |    2.1% |     14.14 | `single-thread / bounded_channel`
-|               15.58 |       64,168,885.67 |    0.2% |     13.80 | `single-thread / unbounded_channel`
-|              195.81 |        5,107,072.02 |    0.7% |     13.64 | `multi-thread / bounded_channel`
-|              185.76 |        5,383,214.75 |    1.1% |     13.77 | `multi-thread / unbounded_channel`
+|               16.11 |       62,081,794.46 |    0.2% |     13.70 | `single-thread / bounded_channel`
+|               15.52 |       64,446,154.30 |    0.4% |     13.73 | `single-thread / unbounded_channel`
+|              189.17 |        5,286,212.54 |    1.7% |     13.78 | `multi-thread / bounded_channel`
+|              180.23 |        5,548,565.99 |    2.3% |     13.91 | `multi-thread / unbounded_channel`
 
 | Total Items Enqueued | xtd::channel throughput
 |---------------------:|:-----------------------
-|          926,709,950 | `single-thread / bounded_channel`
-|          897,870,268 | `single-thread / unbounded_channel`
-|           70,821,044 | `multi-thread / bounded_channel`
-|           74,719,113 | `multi-thread / unbounded_channel`
+|          858,566,207 | `single-thread / bounded_channel`
+|          896,513,312 | `single-thread / unbounded_channel`
+|           74,539,668 | `multi-thread / bounded_channel`
+|           78,318,535 | `multi-thread / unbounded_channel`
