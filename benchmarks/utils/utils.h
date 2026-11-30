@@ -25,7 +25,14 @@ inline std::string read_windows_cpu_model()
         buffer,
         &size);
 
-    return status == ERROR_SUCCESS ? std::string{buffer} : std::string{"unknown"};
+    if (status != ERROR_SUCCESS) {
+        return "unknown";
+    }
+
+    // The registry value is padded with trailing spaces.
+    std::string model{buffer};
+    model.erase(model.find_last_not_of(" \t") + 1);
+    return model;
 }
 
 inline void print_machine_spec()
