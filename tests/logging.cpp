@@ -3,6 +3,7 @@
 #include <xtd/logging.h>
 #include <xtd/platform.h>
 
+#include <array>
 #include <cstdio>
 #include <functional>
 #include <source_location>
@@ -163,26 +164,30 @@ namespace xtd_logging_tests {
     }
 
     TEST_CASE_METHOD(LoggingTests, "otel sink test") {
-        const auto level = GENERATE(
+        // All combinations go through ONE logger: each logger flushes its batch over its own
+        // connection on destruction, and a failed connection costs ~1s each (timeout/retries).
+        constexpr std::array levels{
             xtd::log_level::trace,
             xtd::log_level::debug,
             xtd::log_level::information,
             xtd::log_level::warning,
             xtd::log_level::error,
             xtd::log_level::critical
-        );
-        const std::string value = GENERATE("a", "b");
-        const std::optional<std::system_error> exception = GENERATE(
+        };
+        const std::array<std::string, 2> values{"a", "b"};
+        const std::array<std::optional<std::system_error>, 2> exceptions{
             std::optional<std::system_error>{std::nullopt},
             std::optional<std::system_error>{{EPERM, std::generic_category(), "some generic error"}}
-        );
+        };
 
         {
             xtd::logger _logger;
 
             _logger.add_sink<xtd::otel_sink>(xtd::otel_sink_opts {
                 .min_log_level = xtd::log_level::trace,
-                .endpoint = "http://otel-lgtm:4318/v1/logs", 
+                // IP literal on purpose: an unresolvable hostname (e.g. "otel-lgtm" outside docker)
+                // makes getaddrinfo block for seconds per record on Windows.
+                .endpoint = "http://127.0.0.1:4318/v1/logs",
                 .service_namespace = "test-app",
                 .service_name = "test-app",
                 .service_version = "1.0.0",
@@ -190,8 +195,13 @@ namespace xtd_logging_tests {
                 .environment_name = "test",
             });
 
-            
-            _logger.log(exception, std::source_location::current(), level, "otel test {}", value);
+            for (const auto level : levels) {
+                for (const auto& value : values) {
+                    for (const auto& exception : exceptions) {
+                        _logger.log(exception, std::source_location::current(), level, "otel test {}", value);
+                    }
+                }
+            }
         }
 
         CHECK(true);
