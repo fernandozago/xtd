@@ -358,7 +358,12 @@ namespace xtd::platform
 #ifdef XTD_PLATFORM_WINDOWS
         return error == WSAEWOULDBLOCK;
 #else
+    #if defined(EWOULDBLOCK) && EWOULDBLOCK != EAGAIN
         return error == EAGAIN || error == EWOULDBLOCK;
+    #else
+        // Linux defines EWOULDBLOCK as EAGAIN (comparing both trips -Wlogical-op).
+        return error == EAGAIN;
+    #endif
 #endif
     }
 
