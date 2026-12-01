@@ -9,10 +9,14 @@
 
 using namespace std::chrono_literals;
 
-namespace writer_tests {
-    struct WriterTests {};
+namespace writer_tests
+{
+    struct WriterTests
+    {
+    };
 
-    enum class ChannelMode : std::size_t {
+    enum class ChannelMode : std::size_t
+    {
         Bounded = 8,
         Unbounded = 0
     };
@@ -71,12 +75,14 @@ namespace writer_tests {
             Probe& operator=(const Probe&) = delete;
             Probe& operator=(Probe&&) = delete;
 
-            [[nodiscard]] bool moved_from() const noexcept
+            [[nodiscard]]
+            bool moved_from() const noexcept
             {
                 return m_moved_from;
             }
 
-            [[nodiscard]] const Counters& counters() const noexcept
+            [[nodiscard]]
+            const Counters& counters() const noexcept
             {
                 return *m_counters;
             }
@@ -128,7 +134,7 @@ namespace writer_tests {
 
         SECTION("push moves an rvalue")
         {
-            channel_tests::Probe data{42};
+            channel_tests::Probe data{ 42 };
             REQUIRE(writer.push(std::move(data)));
 
             CHECK(data.moved_from());
@@ -139,7 +145,7 @@ namespace writer_tests {
 
         SECTION("try_push moves an rvalue")
         {
-            channel_tests::Probe data{43};
+            channel_tests::Probe data{ 43 };
             REQUIRE(writer.try_push(std::move(data)));
 
             CHECK(data.moved_from());
@@ -206,7 +212,7 @@ namespace writer_tests {
 
         SECTION("try_push lvalue does not copy")
         {
-            channel_tests::Probe value{2};
+            channel_tests::Probe value{ 2 };
 
             CHECK_FALSE(writer.try_push(value));
             CHECK_FALSE(value.moved_from());
@@ -216,7 +222,7 @@ namespace writer_tests {
 
         SECTION("try_push rvalue does not move")
         {
-            channel_tests::Probe value{2};
+            channel_tests::Probe value{ 2 };
 
             CHECK_FALSE(writer.try_push(std::move(value)));
             CHECK_FALSE(value.moved_from());
@@ -243,12 +249,12 @@ namespace writer_tests {
         writer.complete();
         writer.complete();
 
-        channel_tests::Probe lvalue{1};
+        channel_tests::Probe lvalue{ 1 };
         CHECK_FALSE(writer.push(lvalue));
         CHECK_FALSE(writer.try_push(lvalue));
         CHECK(lvalue.counters().copies == 0);
 
-        channel_tests::Probe rvalue{2};
+        channel_tests::Probe rvalue{ 2 };
         CHECK_FALSE(writer.push(std::move(rvalue)));
         CHECK_FALSE(writer.try_push(std::move(rvalue)));
         CHECK_FALSE(rvalue.moved_from());
@@ -268,14 +274,14 @@ namespace writer_tests {
 
         REQUIRE(writer.push(1));
 
-        std::atomic<bool> result{true};
-        std::latch started{1};
+        std::atomic<bool> result{ true };
+        std::latch started{ 1 };
 
         std::jthread producer([&](std::stop_token token)
-        {
-            started.count_down();
-            result.store(writer.push(token, 2));
-        });
+                              {
+                                  started.count_down();
+                                  result.store(writer.push(token, 2));
+                              });
 
         started.wait();
         producer.request_stop();
@@ -312,25 +318,28 @@ namespace writer_tests {
         xtd::channel<int> channel(1);
         xtd::channel_writer writer(channel);
         REQUIRE(writer.push(0));
-        std::latch started{waiter_count};
+        std::latch started{ waiter_count };
         std::vector<std::promise<bool>> promises(waiter_count);
         std::vector<std::future<bool>> results;
         std::vector<std::jthread> threads;
         results.reserve(waiter_count);
         threads.reserve(waiter_count);
 
-        for (std::size_t i = 0; i < waiter_count; ++i) {
+        for (std::size_t i = 0; i < waiter_count; ++i)
+        {
             results.emplace_back(promises[i].get_future());
-            threads.emplace_back([&, i](std::stop_token token) {
-                started.count_down();
-                promises[i].set_value(writer.push(token, static_cast<int>(i + 1)));
-            });
+            threads.emplace_back([&, i](std::stop_token token)
+                                 {
+                                     started.count_down();
+                                     promises[i].set_value(writer.push(token, static_cast<int>(i + 1)));
+                                 });
         }
 
         started.wait();
         for (auto& result : results) CHECK(result.wait_for(50ms) == std::future_status::timeout);
         writer.complete();
-        for (auto& result : results) {
+        for (auto& result : results)
+        {
             REQUIRE(result.wait_for(1s) == std::future_status::ready);
             CHECK_FALSE(result.get());
         }
@@ -346,7 +355,7 @@ namespace writer_tests {
         REQUIRE(writer.push(42));
         REQUIRE(reader.size() == 1);
 
-        std::latch started{1};
+        std::latch started{ 1 };
         std::promise<bool> result_promise;
         auto result = result_promise.get_future();
 
@@ -399,7 +408,7 @@ namespace writer_tests {
         REQUIRE(writer.push(42));
         REQUIRE(reader.size() == 1);
 
-        std::latch started{1};
+        std::latch started{ 1 };
         std::promise<bool> result_promise;
         auto result = result_promise.get_future();
 

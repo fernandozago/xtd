@@ -5,7 +5,9 @@
 
 #include <xtd/pipelines.h>
 
-struct PositionTests {};
+struct PositionTests
+{
+};
 
 TEST_CASE_METHOD(PositionTests, "default constructor creates position at zero")
 {
@@ -16,14 +18,14 @@ TEST_CASE_METHOD(PositionTests, "default constructor creates position at zero")
 
 TEST_CASE_METHOD(PositionTests, "public constructor creates position with given offset")
 {
-    const xtd::position pos{42};
+    const xtd::position pos{ 42 };
 
     CHECK(pos.sequence_offset() == 42);
 }
 
 TEST_CASE_METHOD(PositionTests, "arithmetic returns updated position without modifying original")
 {
-    const xtd::position base{10};
+    const xtd::position base{ 10 };
 
     const xtd::position plus = base + 5;
     const xtd::position minus = base - 3;
@@ -35,7 +37,7 @@ TEST_CASE_METHOD(PositionTests, "arithmetic returns updated position without mod
 
 TEST_CASE_METHOD(PositionTests, "compound arithmetic updates position and returns same instance")
 {
-    xtd::position pos{10};
+    xtd::position pos{ 10 };
 
     xtd::position& additionResult = (pos += 5);
 
@@ -50,7 +52,7 @@ TEST_CASE_METHOD(PositionTests, "compound arithmetic updates position and return
 
 TEST_CASE_METHOD(PositionTests, "prefix increment and decrement update position and return same instance")
 {
-    xtd::position pos{5};
+    xtd::position pos{ 5 };
 
     xtd::position& incrementResult = ++pos;
 
@@ -65,7 +67,7 @@ TEST_CASE_METHOD(PositionTests, "prefix increment and decrement update position 
 
 TEST_CASE_METHOD(PositionTests, "postfix increment and decrement return previous position")
 {
-    xtd::position pos{5};
+    xtd::position pos{ 5 };
 
     const xtd::position beforeIncrement = pos++;
 
@@ -80,9 +82,9 @@ TEST_CASE_METHOD(PositionTests, "postfix increment and decrement return previous
 
 TEST_CASE_METHOD(PositionTests, "equality compares position offsets")
 {
-    const xtd::position lhs{10};
-    const xtd::position equal{10};
-    const xtd::position different{11};
+    const xtd::position lhs{ 10 };
+    const xtd::position equal{ 10 };
+    const xtd::position different{ 11 };
 
     CHECK(lhs == equal);
     CHECK_FALSE(lhs != equal);
@@ -93,9 +95,9 @@ TEST_CASE_METHOD(PositionTests, "equality compares position offsets")
 
 TEST_CASE_METHOD(PositionTests, "ordering compares position offsets")
 {
-    const xtd::position low{3};
-    const xtd::position equal{3};
-    const xtd::position high{7};
+    const xtd::position low{ 3 };
+    const xtd::position equal{ 3 };
+    const xtd::position high{ 7 };
 
     CHECK(low < high);
     CHECK(low <= high);
@@ -113,9 +115,9 @@ TEST_CASE_METHOD(PositionTests, "ordering compares position offsets")
 
 TEST_CASE_METHOD(PositionTests, "copy construction and assignment preserve position offset")
 {
-    const xtd::position original{42};
+    const xtd::position original{ 42 };
 
-    const xtd::position copied{original};
+    const xtd::position copied{ original };
 
     CHECK(copied == original);
     CHECK(copied.sequence_offset() == 42);
@@ -127,9 +129,10 @@ TEST_CASE_METHOD(PositionTests, "copy construction and assignment preserve posit
     CHECK(assigned.sequence_offset() == 42);
 }
 
-TEST_CASE_METHOD(PositionTests, "test found/notfound") {
-    
-    const xtd::position found{42};
+TEST_CASE_METHOD(PositionTests, "test found/notfound")
+{
+
+    const xtd::position found{ 42 };
     const xtd::position notfound{};
 
     CHECK(found);

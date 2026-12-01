@@ -28,7 +28,7 @@ struct manual_clock final
 
     static void reset(const duration value = duration::zero()) noexcept
     {
-        current_time = time_point{value};
+        current_time = time_point{ value };
     }
 
     static void advance(const duration value) noexcept
@@ -36,12 +36,14 @@ struct manual_clock final
         current_time += value;
     }
 
-    inline static time_point current_time{duration::zero()};
+    inline static time_point current_time{ duration::zero() };
 };
 
-struct ConcurrentCacheExpirationTests {};
+struct ConcurrentCacheExpirationTests
+{
+};
 
-template<typename key_t, typename value_t>
+template <typename key_t, typename value_t>
 using concurrent_cache_expirations_test = xtd::concurrent_cache<key_t, value_t, std::hash<key_t>, std::equal_to<key_t>, manual_clock>;
 
 TEST_CASE_METHOD(ConcurrentCacheExpirationTests, "insert_or_assign without options keeps value alive")
@@ -68,7 +70,7 @@ TEST_CASE_METHOD(ConcurrentCacheExpirationTests, "cache_entry_opts insert_or_ass
     manual_clock::reset();
 
     concurrent_cache_expirations_test<std::size_t, std::size_t> cache;
-    const xtd::cache_entry_opts options{5ms};
+    const xtd::cache_entry_opts options{ 5ms };
 
     const auto inserted = cache.insert_or_assign(10, options, 20);
 
@@ -90,10 +92,10 @@ TEST_CASE_METHOD(ConcurrentCacheExpirationTests, "get removes expired entries wi
     manual_clock::reset();
     concurrent_cache_expirations_test<int, int> cache;
 
-    auto expired = cache.insert_or_assign(1, xtd::cache_entry_opts{5ms}, 10);
+    auto expired = cache.insert_or_assign(1, xtd::cache_entry_opts{ 5ms }, 10);
     std::weak_ptr<const int> expired_weak = expired;
     expired.reset();
-    const auto live = cache.insert_or_assign(2, xtd::cache_entry_opts{10ms}, 20);
+    const auto live = cache.insert_or_assign(2, xtd::cache_entry_opts{ 10ms }, 20);
 
     manual_clock::advance(5ms);
     CHECK_FALSE(cache.get(1));
@@ -105,13 +107,13 @@ TEST_CASE_METHOD(ConcurrentCacheExpirationTests, "get removes expired entries wi
 
 TEST_CASE_METHOD(ConcurrentCacheExpirationTests, "cache_entry_opts allows non-negative ttl")
 {
-    CHECK_NOTHROW(xtd::cache_entry_opts{0ms});
-    CHECK_NOTHROW(xtd::cache_entry_opts{1ms});
+    CHECK_NOTHROW(xtd::cache_entry_opts{ 0ms });
+    CHECK_NOTHROW(xtd::cache_entry_opts{ 1ms });
 }
 
 TEST_CASE_METHOD(ConcurrentCacheExpirationTests, "cache_entry_opts supports ttl values up to configured maximum")
 {
-    CHECK_NOTHROW(xtd::cache_entry_opts{xtd::cache_entry_opts::max_supported_ttl});
+    CHECK_NOTHROW(xtd::cache_entry_opts{ xtd::cache_entry_opts::max_supported_ttl });
 }
 
 TEST_CASE_METHOD(ConcurrentCacheExpirationTests, "cache_entry_opts with zero ttl means never expire")
@@ -119,7 +121,7 @@ TEST_CASE_METHOD(ConcurrentCacheExpirationTests, "cache_entry_opts with zero ttl
     manual_clock::reset();
 
     concurrent_cache_expirations_test<int, int> cache;
-    const xtd::cache_entry_opts options{0ms};
+    const xtd::cache_entry_opts options{ 0ms };
 
     const auto inserted = cache.insert_or_assign(10, options, 20);
     REQUIRE(inserted);
@@ -137,11 +139,12 @@ TEST_CASE_METHOD(ConcurrentCacheExpirationTests, "cache_entry_opts get_or_create
     manual_clock::reset();
 
     concurrent_cache_expirations_test<std::size_t, std::size_t> cache;
-    const xtd::cache_entry_opts options{3ms};
+    const xtd::cache_entry_opts options{ 3ms };
 
-    std::atomic_size_t loader_calls{0};
+    std::atomic_size_t loader_calls{ 0 };
 
-    const auto loader = [&loader_calls](const std::size_t key) {
+    const auto loader = [&loader_calls](const std::size_t key)
+    {
         return key * 10 + (++loader_calls);
     };
 
@@ -173,8 +176,8 @@ TEST_CASE_METHOD(ConcurrentCacheExpirationTests, "cache_entry_opts purge_expired
     concurrent_cache_expirations_test<std::size_t, std::size_t> cache;
     manual_clock::reset();
 
-    const xtd::cache_entry_opts short_ttl{2ms};
-    const xtd::cache_entry_opts long_ttl{10ms};
+    const xtd::cache_entry_opts short_ttl{ 2ms };
+    const xtd::cache_entry_opts long_ttl{ 10ms };
 
     REQUIRE(cache.insert_or_assign(1, short_ttl, 100));
     REQUIRE(cache.insert_or_assign(2, long_ttl, 200));
@@ -200,17 +203,18 @@ TEST_CASE_METHOD(ConcurrentCacheExpirationTests, "cache_entry_opts get_or_create
 
     cache_type cache;
 
-    const xtd::cache_entry_opts initial_options{1ms};
+    const xtd::cache_entry_opts initial_options{ 1ms };
     REQUIRE(cache.insert_or_assign(key, initial_options, 100));
 
     manual_clock::advance(2ms);
 
-    const xtd::cache_entry_opts reload_options{10ms};
+    const xtd::cache_entry_opts reload_options{ 10ms };
 
-    std::atomic_size_t loader_calls{0};
-    std::barrier start{thread_count};
+    std::atomic_size_t loader_calls{ 0 };
+    std::barrier start{ thread_count };
 
-    const auto loader = [&loader_calls](const std::size_t current_key) {
+    const auto loader = [&loader_calls](const std::size_t current_key)
+    {
         ++loader_calls;
         std::this_thread::sleep_for(50ms);
         return current_key * 100;
@@ -219,29 +223,31 @@ TEST_CASE_METHOD(ConcurrentCacheExpirationTests, "cache_entry_opts get_or_create
     std::vector<std::thread> threads;
     std::vector<xtd::cache_value<std::size_t>> results(thread_count);
 
-    for (std::size_t i = 0; i < thread_count; ++i) {
-        threads.emplace_back([&cache, &start, &results, &loader, &reload_options, i] {
-            start.arrive_and_wait();
-            results[i] = cache.get_or_create(key, reload_options, loader);
-        });
+    for (std::size_t i = 0; i < thread_count; ++i)
+    {
+        threads.emplace_back([&cache, &start, &results, &loader, &reload_options, i]
+                             {
+                                 start.arrive_and_wait();
+                                 results[i] = cache.get_or_create(key, reload_options, loader);
+                             });
     }
 
-    for (auto& thread : threads) {
+    for (auto& thread : threads)
+    {
         thread.join();
     }
 
     CHECK(loader_calls.load() == 1);
 
-    for (const auto& result : results) {
+    for (const auto& result : results)
+    {
         REQUIRE(result);
         CHECK(*result == 500);
     }
 
-    for (std::size_t i = 0; i < results.size(); ++i) {
-        for (std::size_t j = i + 1; j < results.size(); ++j) {
+    for (std::size_t i = 0; i < results.size(); ++i)
+        for (std::size_t j = i + 1; j < results.size(); ++j)
             CHECK(results[i] == results[j]);
-        }
-    }
 }
 
 #endif

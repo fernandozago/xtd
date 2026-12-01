@@ -9,11 +9,15 @@
 
 using namespace std::chrono_literals;
 
-namespace reader_tests {
+namespace reader_tests
+{
 
-    struct ReaderTests {};
+    struct ReaderTests
+    {
+    };
 
-    enum class ChannelMode : std::size_t {
+    enum class ChannelMode : std::size_t
+    {
         Bounded = 8,
         Unbounded = 0
     };
@@ -167,8 +171,7 @@ namespace reader_tests {
         CHECK(reader.size() == 0);
     }
 
-    TEST_CASE_METHOD(ReaderTests, "completion preserves queued values", "[channel][reader]",
-        )
+    TEST_CASE_METHOD(ReaderTests, "completion preserves queued values", "[channel][reader]", )
     {
         const ChannelMode mode = GENERATE(ChannelMode::Bounded, ChannelMode::Unbounded);
         CAPTURE(mode);
@@ -245,7 +248,7 @@ namespace reader_tests {
         xtd::channel_writer writer(channel);
         xtd::channel_reader reader(channel);
 
-        std::latch started{1};
+        std::latch started{ 1 };
         std::promise<std::expected<int, xtd::channel_read_errors>> result_promise;
         auto result = result_promise.get_future();
 
@@ -287,7 +290,7 @@ namespace reader_tests {
         xtd::channel_writer writer(channel);
         xtd::channel_reader reader(channel);
 
-        std::latch started{1};
+        std::latch started{ 1 };
         std::promise<std::expected<int, xtd::channel_read_errors>> result_promise;
         auto result = result_promise.get_future();
 
@@ -321,25 +324,28 @@ namespace reader_tests {
         xtd::channel<int> channel;
         xtd::channel_writer writer(channel);
         xtd::channel_reader reader(channel);
-        std::latch started{waiter_count};
+        std::latch started{ waiter_count };
         std::vector<std::promise<std::expected<int, xtd::channel_read_errors>>> promises(waiter_count);
         std::vector<std::future<std::expected<int, xtd::channel_read_errors>>> results;
         std::vector<std::jthread> threads;
         results.reserve(waiter_count);
         threads.reserve(waiter_count);
 
-        for (std::size_t i = 0; i < waiter_count; ++i) {
+        for (std::size_t i = 0; i < waiter_count; ++i)
+        {
             results.emplace_back(promises[i].get_future());
-            threads.emplace_back([&, i](std::stop_token token) {
-                started.count_down();
-                promises[i].set_value(reader.read(token));
-            });
+            threads.emplace_back([&, i](std::stop_token token)
+                                 {
+                                     started.count_down();
+                                     promises[i].set_value(reader.read(token));
+                                 });
         }
 
         started.wait();
         for (auto& result : results) CHECK(result.wait_for(50ms) == std::future_status::timeout);
         writer.complete();
-        for (auto& result : results) {
+        for (auto& result : results)
+        {
             REQUIRE(result.wait_for(1s) == std::future_status::ready);
             const auto value = result.get();
             REQUIRE_FALSE(value.has_value());
@@ -374,27 +380,33 @@ namespace reader_tests {
         std::stop_source source;
         std::promise<std::expected<int, xtd::channel_read_errors>> promise;
         auto result = promise.get_future();
-        std::jthread consumer([&](std::stop_token) { promise.set_value(reader.read(source.get_token())); });
+        std::jthread consumer([&](std::stop_token)
+                              {
+                                  promise.set_value(reader.read(source.get_token()));
+                              });
         const auto initial_status = result.wait_for(50ms);
-        if (initial_status != std::future_status::timeout) {
+        if (initial_status != std::future_status::timeout)
+        {
             source.request_stop();
             consumer.join();
         }
         REQUIRE(initial_status == std::future_status::timeout);
 
-        std::latch race{3};
+        std::latch race{ 3 };
         std::promise<bool> push_promise;
         auto pushed = push_promise.get_future();
-        std::jthread producer([&] {
-            race.count_down();
-            race.wait();
-            push_promise.set_value(writer.push(42));
-        });
-        std::jthread canceller([&] {
-            race.count_down();
-            race.wait();
-            source.request_stop();
-        });
+        std::jthread producer([&]
+                              {
+                                  race.count_down();
+                                  race.wait();
+                                  push_promise.set_value(writer.push(42));
+                              });
+        std::jthread canceller([&]
+                               {
+                                   race.count_down();
+                                   race.wait();
+                                   source.request_stop();
+                               });
         race.count_down();
         race.wait();
         producer.join();
@@ -402,16 +414,20 @@ namespace reader_tests {
         REQUIRE(pushed.get());
 
         auto status = result.wait_for(1s);
-        if (status != std::future_status::ready) {
+        if (status != std::future_status::ready)
+        {
             source.request_stop();
             status = result.wait_for(1s);
         }
         REQUIRE(status == std::future_status::ready);
         const auto value = result.get();
-        if (value) {
+        if (value)
+        {
             CHECK(*value == 42);
             CHECK(reader.size() == 0);
-        } else {
+        }
+        else
+        {
             CHECK(value.error() == xtd::channel_read_errors::REQUEST_CANCELLED);
             const auto queued = reader.try_read();
             REQUIRE(queued.has_value());
@@ -429,7 +445,7 @@ namespace reader_tests {
         xtd::channel_writer writer(channel);
         xtd::channel_reader reader(channel);
 
-        std::latch started{1};
+        std::latch started{ 1 };
         std::promise<bool> result_promise;
         auto result = result_promise.get_future();
 
@@ -489,7 +505,7 @@ namespace reader_tests {
         xtd::channel_writer writer(channel);
         xtd::channel_reader reader(channel);
 
-        std::latch started{1};
+        std::latch started{ 1 };
         std::promise<std::expected<int, xtd::channel_read_errors>> result_promise;
         auto result = result_promise.get_future();
 
@@ -534,7 +550,7 @@ namespace reader_tests {
         REQUIRE(writer.push(10));
         REQUIRE(reader.size() == 1);
 
-        std::latch started{1};
+        std::latch started{ 1 };
         std::promise<bool> result_promise;
         auto result = result_promise.get_future();
 
@@ -573,22 +589,28 @@ namespace reader_tests {
 
     TEST_CASE_METHOD(ReaderTests, "read_all generator tests", "[channel][reader]")
     {
-        struct my_data {
-            enum class def { copy, move, consume };
+        struct my_data
+        {
+            enum class def
+            {
+                copy,
+                move,
+                consume
+            };
             def m_definition;
             int m_value;
 
             my_data(def definition, int value)
-                : m_definition{definition}
-                , m_value{value}
+                : m_definition{ definition }
+                , m_value{ value }
             {
             }
 
             my_data(const my_data&) = default;
 
             my_data(my_data&& other) noexcept
-                : m_definition{other.m_definition}
-                , m_value{other.m_value}
+                : m_definition{ other.m_definition }
+                , m_value{ other.m_value }
             {
                 other.m_value = 0;
             }
@@ -612,11 +634,14 @@ namespace reader_tests {
 
         int items_read = 0;
 
-        for (my_data&& val : reader.read_all()) {
+        for (my_data&& val : reader.read_all())
+        {
             ++items_read;
 
-            switch (val.m_definition) {
-                case my_data::def::copy: {
+            switch (val.m_definition)
+            {
+                case my_data::def::copy:
+                {
                     CHECK(val.m_value == 10);
 
                     my_data copy = val;
@@ -626,7 +651,8 @@ namespace reader_tests {
                     break;
                 }
 
-                case my_data::def::move: {
+                case my_data::def::move:
+                {
                     CHECK(val.m_value == 20);
 
                     my_data moved = std::move(val);
@@ -636,7 +662,8 @@ namespace reader_tests {
                     break;
                 }
 
-                case my_data::def::consume: {
+                case my_data::def::consume:
+                {
                     CHECK(val.m_value == 30);
                     break;
                 }

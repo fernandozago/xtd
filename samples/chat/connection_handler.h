@@ -22,19 +22,21 @@ inline constinit std::string_view HELP_RESPONSE = R"(
 [ℹ️: Use `/help` to see this help message.]
 [ℹ️: Use `/name <your_name>` to change your name.]
 [ℹ️: Use `/quit` to disconnect from the chat.]
-)""\n";
+
+)";
 
 inline constexpr std::string_view MOTD = R"(
 [✨ Welcome `{}`]
 [💬 Type a message and press Enter to chat]
 [🌸 Be kind, have fun, and enjoy your stay]
 [ℹ️: Send `/help` for more information]
-)""\n";
 
-template<class TServer>
+)";
+
+template <class TServer>
 class connection_handler
 {
-private: 
+private:
     const int m_unique_id;
     TServer& m_server;
     std::string m_name;
@@ -52,9 +54,10 @@ public:
         , m_name(std::to_string(unique_id))
         , m_pipeline()
         , m_writer(m_pipeline)
-        , m_thread([this](std::stop_token stopToken) {
-            process_incoming_data(stopToken);
-        })
+        , m_thread([this](std::stop_token stopToken)
+                   {
+                       process_incoming_data(stopToken);
+                   })
     {
         m_server.reply(unique_id, std::format(MOTD, m_name));
         m_server.broadcast(std::format("[📣: `{}` joined the chat! Say hello!]\n", m_name));
@@ -66,25 +69,25 @@ public:
     ~connection_handler()
     {
         close();
-        if (m_thread.joinable()) {
-            m_thread.join();
-        }
+        if (m_thread.joinable()) m_thread.join();
         m_server.broadcast(std::format("[📣: `{}` has left the chat.]\n", m_name));
         xtd::LOG_INFO("handler for client #{} (AKA: `{}`) destroyed", m_unique_id, m_name);
     }
 
-    std::string& name() noexcept { return m_name; }
+    std::string& name() noexcept
+    {
+        return m_name;
+    }
 
     void receive_data(const std::byte* data, std::size_t size)
     {
-        if (!m_closed) {
-            m_writer.write(data, size);
-        }
+        if (!m_closed) m_writer.write(data, size);
     }
 
     void close() noexcept
     {
-        if (!m_closed.exchange(true)) {
+        if (!m_closed.exchange(true))
+        {
             m_thread.request_stop();
             m_writer.complete();
         }
@@ -100,15 +103,18 @@ private:
             while (const xtd::read_result result = reader.read())
             {
                 xtd::segmented_byte_view data = result.buffer();
-                while (const xtd::position newLine = data.position_of('\n')) {
+                while (const xtd::position newLine = data.position_of('\n'))
+                {
                     if (stop_token.stop_requested()) break;
 
                     // Extract the exact line of data up to (excluding) the newline character
                     xtd::segmented_byte_view line_bytes = data.slice(newLine);
-                    
-                    if (!line_bytes.empty()) {
+
+                    if (!line_bytes.empty())
+                    {
                         //check the last byte of the line for carriage return (\r) and remove it if present
-                        if (line_bytes[xtd::from_end(1)] == std::byte('\r')) {
+                        if (line_bytes[xtd::from_end(1)] == std::byte('\r'))
+                        {
                             line_bytes = line_bytes.slice(newLine - 1);
                         }
 
@@ -121,9 +127,7 @@ private:
 
                 reader.advance(data.begin(), data.end());
 
-                if (result.completed() || stop_token.stop_requested()) {
-                    break;
-                }
+                if (result.completed() || stop_token.stop_requested()) break;
             }
         }
         catch (const std::exception& ex)
@@ -154,7 +158,8 @@ private:
             case command_type::name:
             {
                 xtd::LOG_INFO("client #{} (AKA: `{}`) requested name change to: {}", m_unique_id, m_name, argument);
-                if (argument.empty() || argument.size() > 32) {
+                if (argument.empty() || argument.size() > 32)
+                {
                     xtd::LOG_WARN("client #{} (AKA: `{}`) name change request failed: invalid name length", m_unique_id, m_name);
                     m_server.reply(m_unique_id, "[⚠️: Name must be between 1 and 32 characters.]\n");
                     break;
@@ -173,7 +178,8 @@ private:
 
             case command_type::quit:
                 xtd::LOG_INFO("client #{} (AKA: `{}`) requested to quit", m_unique_id, m_name);
-                if (!argument.empty()) {
+                if (!argument.empty())
+                {
                     m_server.broadcast(std::format("[💬 {}]: {}\n", m_name, argument));
                 }
                 m_server.reply(m_unique_id, "[📣: Disconnecting... Bye! 👋]\n");

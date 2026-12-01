@@ -30,31 +30,29 @@ int main(int argc, char** argv)
         xtd::platform::configure_console();
 
         const std::string exe_fullpath = xtd::platform::executable_path().string();
-        xtd::logger::instance().add_sink<xtd::log_sink>(xtd::log_sink_opts {
+        xtd::logger::instance().add_sink<xtd::log_sink>(xtd::log_sink_opts{
             .min_log_level = xtd::log_level::information,
         });
 
-        xtd::logger::instance().add_sink<xtd::file_sink>(xtd::file_sink_opts {
+        xtd::logger::instance().add_sink<xtd::file_sink>(xtd::file_sink_opts{
             .file_path = exe_fullpath + ".plain.log",
         });
 
-        xtd::logger::instance().add_sink<xtd::file_sink>(xtd::file_sink_opts {
+        xtd::logger::instance().add_sink<xtd::file_sink>(xtd::file_sink_opts{
             .min_log_level = xtd::log_level::trace,
             .file_path = exe_fullpath + ".trace.log",
-            .use_local_time = false
-        });
+            .use_local_time = false });
 
-        xtd::logger::instance().add_sink<xtd::otel_sink>(xtd::otel_sink_opts {
+        xtd::logger::instance().add_sink<xtd::otel_sink>(xtd::otel_sink_opts{
             .min_log_level = xtd::log_level::trace,
 
-            
             // Grafana Loki -- ./docker-compose/grafana.yaml
             // RUN -> docker compose -f grafana.yaml up
-            .endpoint = "http://localhost:4318/v1/logs", 
+            .endpoint = "http://localhost:4318/v1/logs",
 
             // OpenObserve -- ./docker-compose/openobserve.yaml
             // RUN -> docker compose -f openobserve.yaml up
-            //.endpoint = "http://localhost:5080/api/default/v1/logs", 
+            //.endpoint = "http://localhost:5080/api/default/v1/logs",
             //.auth_token = "Basic cm9vdEBleGFtcGxlLmNvbTpBZG1pbiMxMjM0",
 
             .service_namespace = "chat-app",
@@ -64,26 +62,30 @@ int main(int argc, char** argv)
             .environment_name = "development",
         });
 
-        std::jthread hb{[](std::stop_token token) {
-            using namespace std::chrono_literals;
-            std::mutex mutex;
-            std::condition_variable_any cv;
-            std::unique_lock lock{mutex};
+        std::jthread hb{ [](std::stop_token token)
+                         {
+                             using namespace std::chrono_literals;
+                             std::mutex mutex;
+                             std::condition_variable_any cv;
+                             std::unique_lock lock{ mutex };
 
-            while (!token.stop_requested()) {
-                cv.wait_for(lock, token, 1s, [] { return false; });
-                if (token.stop_requested()) break;
-                xtd::LOG_INFO("Heartbeat -- DateTime: {}", std::chrono::system_clock::to_time_t(std::chrono::system_clock::now()));
-            }
-        }};
+                             while (!token.stop_requested())
+                             {
+                                 cv.wait_for(lock, token, 1s, []
+                                             {
+                                                 return false;
+                                             });
+                                 if (token.stop_requested()) break;
+                                 xtd::LOG_INFO("Heartbeat -- DateTime: {}", std::chrono::system_clock::to_time_t(std::chrono::system_clock::now()));
+                             }
+                         } };
 
         xtd::LOG_INFO("Starting chat server...");
 
         const int port = std::stoi(argc > 1 ? argv[1] : "9090");
 
-        if (port < 1 || port > 65535) {
+        if (port < 1 || port > 65535)
             throw std::invalid_argument("invalid port");
-        }
 
         {
             server server(static_cast<std::uint16_t>(port));

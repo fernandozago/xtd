@@ -15,27 +15,29 @@ static inline int S_INDENT;
 struct ScopedLogger
 {
 public:
-	std::string m_name;
-	ScopedLogger(std::string name)
-		: m_name(std::move(name))
-	{
-		LOG("\\" << m_name);
-		S_INDENT++;
-	}
+    std::string m_name;
+    ScopedLogger(std::string name)
+        : m_name(std::move(name))
+    {
+        LOG("\\" << m_name);
+        S_INDENT++;
+    }
 
-	~ScopedLogger()
-	{
-		S_INDENT--;
-		LOG("/" << m_name);
-	}
+    ~ScopedLogger()
+    {
+        S_INDENT--;
+        LOG("/" << m_name);
+    }
 };
 
-inline std::string get_indent_string() {
-	return std::string(S_INDENT, '\t');
+inline std::string get_indent_string()
+{
+    return std::string(S_INDENT, '\t');
 }
 
-inline void logger_println(std::string_view message) {
-	std::println("{}{}", get_indent_string(), message);
+inline void logger_println(std::string_view message)
+{
+    std::println("{}{}", get_indent_string(), message);
 }
 
 // Creates a ScopedLogger for the current function
