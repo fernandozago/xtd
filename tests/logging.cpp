@@ -32,6 +32,16 @@ namespace xtd_logging_tests {
         REQUIRE_THROWS_AS(opts.validate(), std::invalid_argument);
     }
 
+    TEST_CASE_METHOD(LoggingTests, "string option validation preserves empty and whitespace behavior")
+    {
+        CHECK_THROWS_WITH(xtd::utils::validate_required_string("field", ""), "field cannot be empty");
+        CHECK_THROWS_WITH(xtd::utils::validate_required_string("field", " \t"), "field cannot be empty or whitespace");
+        CHECK_NOTHROW(xtd::utils::validate_required_string("field", " value "));
+        CHECK_NOTHROW(xtd::utils::validate_optional_non_whitespace_string("field", ""));
+        CHECK_THROWS_WITH(xtd::utils::validate_optional_non_whitespace_string("field", " \t"), "field cannot be empty or whitespace");
+        CHECK_NOTHROW(xtd::utils::validate_optional_non_whitespace_string("field", " value "));
+    }
+
     TEST_CASE_METHOD(LoggingTests, "otel sink options reject invalid combinations")
     {
         const auto valid_opts = []() {
@@ -69,6 +79,46 @@ namespace xtd_logging_tests {
             mutate(opts);
             REQUIRE_THROWS_AS(opts.validate(), std::invalid_argument);
         }
+    }
+
+    TEST_CASE_METHOD(LoggingTests, "otel record serialization preserves attributes and escaping")
+    {
+        const std::runtime_error error{"bad \"input\"\n"};
+        xtd::log_message_impl<std::string> message{
+            std::make_optional(xtd::exception_info{error}), std::source_location::current(),
+            xtd::log_level::warning, "value {}", std::string{"a\"\\\n"}};
+        const auto nanos = std::chrono::duration_cast<std::chrono::nanoseconds>(
+            message.timestamp().time_since_epoch()).count();
+        const auto& location = message.location();
+        const std::string expected =
+            "{\"timeUnixNano\":\"" + std::to_string(nanos) +
+            "\",\"severityNumber\":13,\"severityText\":\"WARN\","
+            "\"body\":{\"stringValue\":\"value a\\\"\\\\\\n\"},\"attributes\":["
+            "{\"key\":\"log.format\",\"value\":{\"stringValue\":\"value {}\"}},"
+            "{\"key\":\"log.args\",\"value\":{\"kvlistValue\":{\"values\":["
+            "{\"key\":\"arg0\",\"value\":{\"stringValue\":\"a\\\"\\\\\\n\"}}]}}},"
+            "{\"key\":\"code.file.path\",\"value\":{\"stringValue\":\"" +
+            xtd::otel_serializer::escape_json(location.file_name()) + ":" + std::to_string(location.line()) +
+            "\"}},{\"key\":\"code.function.name\",\"value\":{\"stringValue\":\"" +
+            xtd::otel_serializer::escape_json(location.function_name()) +
+            "\"}},{\"key\":\"exception.type\",\"value\":{\"stringValue\":\"" +
+            xtd::otel_serializer::escape_json(message.exception().type) +
+            "\"}},{\"key\":\"exception.message\",\"value\":{\"stringValue\":\"bad \\\"input\\\"\\n\"}}]}";
+
+        CHECK(xtd::otel_serializer::serialize_record(message) == expected);
+    }
+
+    TEST_CASE_METHOD(LoggingTests, "otel record omits absent arguments and exception")
+    {
+        xtd::log_message_impl<> message{std::nullopt, std::source_location::current(),
+            xtd::log_level::information, "heartbeat"};
+        const std::string json = xtd::otel_serializer::serialize_record(message);
+
+        CHECK(json.find("\"body\":{\"stringValue\":\"heartbeat\"}") != std::string::npos);
+        CHECK(json.find("\"key\":\"log.format\",\"value\":{\"stringValue\":\"heartbeat\"}") != std::string::npos);
+        CHECK(json.find("\"key\":\"log.args\"") == std::string::npos);
+        CHECK(json.find("\"key\":\"exception.type\"") == std::string::npos);
+        CHECK(json.find("\"key\":\"exception.message\"") == std::string::npos);
     }
 
     TEST_CASE_METHOD(LoggingTests, "console sink writes formatted message")

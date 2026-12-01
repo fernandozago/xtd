@@ -268,20 +268,8 @@ namespace xtd
         }
 
         inline void validate_optional_non_whitespace_string(std::string_view name, const std::string& value) {
-            if (value.empty()) {
-                return;
-            }
-
-            bool has_non_whitespace = false;
-            for (const char ch : value) {
-                if (!std::isspace(static_cast<unsigned char>(ch))) {
-                    has_non_whitespace = true;
-                    break;
-                }
-            }
-
-            if (!has_non_whitespace) {
-                throw std::invalid_argument{std::string{name} + " cannot be empty or whitespace"};
+            if (!value.empty()) {
+                validate_required_string(name, value);
             }
         }
     }
@@ -325,12 +313,8 @@ namespace xtd
     class log_sink {
     private:
         log_sink_opts m_opts;
-        log_level m_min_log_level;
-        bool m_use_local_time;
-        bool m_use_colors;
-        bool m_flush_on_write;
         bool m_own_channel;
-    
+
         static constexpr std::array<std::string_view, 6> plain_level_strings {
             "TRACE", "DEBUG", "INFO.",
             "WARN.", "ERROR", "FATAL"
@@ -346,16 +330,12 @@ namespace xtd
         
         explicit log_sink(const log_sink_opts& opts, bool own_channel = false)
             : m_opts(opts)
-            , m_min_log_level(opts.min_log_level)
-            , m_use_local_time(opts.use_local_time)
-            , m_use_colors(opts.use_colors)
-            , m_flush_on_write(opts.flush_on_write)
             , m_own_channel(own_channel)
             , m_fd(opts.fd)
         {
             m_opts.validate();
 
-            if (m_use_colors) {
+            if (m_opts.use_colors) {
                 // Windows consoles only render ANSI colors once virtual terminal processing is enabled.
                 (void)platform::enable_virtual_terminal(m_fd);
             }
@@ -368,7 +348,7 @@ namespace xtd
         }
 
         virtual void write(const std::shared_ptr<log_message>& message) {
-            if (message->level() < m_min_log_level) {
+            if (message->level() < m_opts.min_log_level) {
                 return;
             }
 
@@ -379,8 +359,8 @@ namespace xtd
         platform::file_descriptor m_fd = platform::invalid_file_descriptor;
 
         void write_message_log(const std::shared_ptr<log_message>& message) const {
-            const auto [fmtd_dt_tm, us, tz] = message->get_timestamp(m_use_local_time);
-            const std::string_view& level_str = m_use_colors
+            const auto [fmtd_dt_tm, us, tz] = message->get_timestamp(m_opts.use_local_time);
+            const std::string_view& level_str = m_opts.use_colors
                 ? colored_level_strings[static_cast<std::size_t>(message->level())]
                 : plain_level_strings[static_cast<std::size_t>(message->level())];
 
@@ -413,7 +393,7 @@ namespace xtd
                 return;
             }
 
-            if (m_flush_on_write) {
+            if (m_opts.flush_on_write) {
                 (void)platform::fd_sync(m_fd);
             }
         }
@@ -721,10 +701,11 @@ inline static std::string serialize_record(const log_message& message)
         first = false;
         json += std::format("{{\"key\":\"{}\",\"value\":{}}}", key, value);
     };
+    const auto string_attribute = [&](std::string_view key, std::string_view value) {
+        attribute(key, std::format("{{\"stringValue\":\"{}\"}}", escape_json(value)));
+    };
 
-    attribute("log.format",
-        std::format("{{\"stringValue\":\"{}\"}}",
-            escape_json(message.format())));
+    string_attribute("log.format", message.format());
 
     const auto args = message.get_formatted_args();
 
@@ -742,27 +723,14 @@ inline static std::string serialize_record(const log_message& message)
             std::format("{{\"kvlistValue\":{{\"values\":[{}]}}}}", values));
     }
 
-    {
-        const std::source_location& location = message.location();
-        attribute("code.file.path",
-            std::format("{{\"stringValue\":\"{}:{}\"}}",
-                escape_json(location.file_name()),
-                location.line()));
-
-        attribute("code.function.name",
-            std::format("{{\"stringValue\":\"{}\"}}",
-                escape_json(location.function_name())));
-    }
+    const std::source_location& location = message.location();
+    string_attribute("code.file.path", std::format("{}:{}", location.file_name(), location.line()));
+    string_attribute("code.function.name", location.function_name());
 
     if (message.has_exception()) {
         const exception_info& ex = message.exception();
-        attribute("exception.type",
-            std::format("{{\"stringValue\":\"{}\"}}",
-                escape_json(ex.type)));
-
-        attribute("exception.message",
-            std::format("{{\"stringValue\":\"{}\"}}",
-                escape_json(ex.message)));
+        string_attribute("exception.type", ex.type);
+        string_attribute("exception.message", ex.message);
     }
 
     json += "]}";
