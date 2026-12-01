@@ -38,7 +38,8 @@ namespace xtd
 
         cache_entry_opts()
             : m_ttl{ std::chrono::nanoseconds::zero() }
-        {}
+        {
+        }
 
         cache_entry_opts(const std::chrono::nanoseconds ttl)
             : m_ttl{ ttl }
@@ -82,7 +83,8 @@ namespace xtd
 
             factory_state()
                 : future{ promise.get_future().share() }
-            {}
+            {
+            }
         };
 
 
@@ -92,7 +94,8 @@ namespace xtd
             shard_t(const hash_t& hash, const key_equal_t& key_equal)
                 : values{ 0, hash, key_equal }
                 , in_flight{ 0, hash, key_equal }
-            {}
+            {
+            }
 
             mutable std::shared_mutex mutex;
 
@@ -111,9 +114,7 @@ namespace xtd
         [[nodiscard]]
         shard_t& shard_for(const key_t& key) const
         {
-            return *m_shards[
-                static_cast<std::size_t>(m_hash(key)) % m_shards.size()
-            ];
+            return *m_shards[static_cast<std::size_t>(m_hash(key)) % m_shards.size()];
         }
 
         [[nodiscard]]
@@ -129,7 +130,8 @@ namespace xtd
             std::unique_lock lock{ selected.mutex };
             const auto it = selected.in_flight.find(key);
 
-            if (it != selected.in_flight.end() && it->second == expected_state) {
+            if (it != selected.in_flight.end() && it->second == expected_state)
+            {
                 selected.in_flight.erase(it);
             }
         }
@@ -153,10 +155,12 @@ namespace xtd
             std::shared_lock lock{ selected.mutex };
 
             const auto it = selected.values.find(key);
-            if (it == selected.values.end()) {
+            if (it == selected.values.end())
+            {
                 return { lookup_status::missing, nullptr };
             }
-            if (it->second.expired()) {
+            if (it->second.expired())
+            {
                 return { lookup_status::expired, nullptr };
             }
 
@@ -170,7 +174,8 @@ namespace xtd
             assert(shard_count > 0);
             m_shards.reserve(shard_count);
 
-            for (std::size_t i = 0; i < shard_count; ++i) {
+            for (std::size_t i = 0; i < shard_count; ++i)
+            {
                 m_shards.push_back(std::make_unique<shard_t>(m_hash, m_key_equal));
             }
         }
@@ -187,16 +192,19 @@ namespace xtd
             shard_t& shard = shard_for(key);
 
             // Fast path: valid cached values only require shared access.
-            if (const auto lookup = internal_fast_get(key, shard); lookup.status == lookup_status::found) {
+            if (const auto lookup = internal_fast_get(key, shard); lookup.status == lookup_status::found)
+            {
                 return lookup.value;
             }
-            else if (lookup.status == lookup_status::expired) {
+            else if (lookup.status == lookup_status::expired)
+            {
                 value_node_t expired_entry; // Optimization: Avoid calling <value_node_t> deconstruction while holding the shard lock.
                 // Upgrade to exclusive access to remove the expired entry.
                 std::unique_lock lock{ shard.mutex };
                 const auto it = shard.values.find(key);
 
-                if (it != shard.values.end() && it->second.expired()) {
+                if (it != shard.values.end() && it->second.expired())
+                {
                     expired_entry = shard.values.extract(it);
                 }
             }
@@ -229,7 +237,8 @@ namespace xtd
             std::unique_lock lock{ shard.mutex };
             auto [it, inserted] = shard.values.try_emplace(std::move(key), std::move(new_entry));
 
-            if (!inserted) {
+            if (!inserted)
+            {
                 expired_entry.emplace(std::exchange(it->second, std::move(new_entry)));
             }
 
@@ -253,7 +262,8 @@ namespace xtd
             value_node_t to_be_removed;
             std::unique_lock lock{ shard.mutex };
             const auto it = shard.values.find(key);
-            if (it == shard.values.end()) {
+            if (it == shard.values.end())
+            {
                 return false;
             }
             to_be_removed = shard.values.extract(it);
@@ -261,10 +271,11 @@ namespace xtd
         }
 
         template<typename factory_t>
-            requires requires(factory_t&& factory, const key_t& key) {
-                {
-                    std::invoke(std::forward<factory_t>(factory), key)
-                } -> std::same_as<value_t>;
+            requires requires(factory_t&& factory, const key_t& key)
+        {
+            {
+                std::invoke(std::forward<factory_t>(factory), key)
+            } -> std::same_as<value_t>;
         }
 
         [[nodiscard]]
@@ -274,7 +285,8 @@ namespace xtd
 
             // Fast path.
             if (const auto lookup = internal_fast_get(key, shard);
-                lookup.status == lookup_status::found) {
+                lookup.status == lookup_status::found)
+            {
                 return lookup.value;
             }
 
@@ -287,13 +299,15 @@ namespace xtd
                 std::unique_lock lock{ shard.mutex };
 
                 // Mandatory recheck after transitioning from shared to exclusive access.
-                if (const auto value_it = shard.values.find(key); value_it != shard.values.end() && !value_it->second.expired()) {
+                if (const auto value_it = shard.values.find(key); value_it != shard.values.end() && !value_it->second.expired())
+                {
                     return value_it->second.value;
                 }
 
                 // Check if another thread is already executing the factory for this key.
                 // Stampede protection: If another thread is already executing the factory for this key, we will wait for it to complete and return its result.
-                if (const auto factory_it = shard.in_flight.find(key); factory_it != shard.in_flight.end()) {
+                if (const auto factory_it = shard.in_flight.find(key); factory_it != shard.in_flight.end())
+                {
                     auto existing_state = factory_it->second;
 
                     // The factory owner needs this mutex to publish its result.
@@ -308,7 +322,8 @@ namespace xtd
 
             cache_value_t published;
 
-            try {
+            try
+            {
                 entry new_entry = {
                     std::make_shared<const value_t>(std::invoke(std::forward<factory_t>(factory), key)),
                     expiration_time(options)
@@ -321,12 +336,15 @@ namespace xtd
                 std::unique_lock lock{ shard.mutex };
 
                 // Mandatory recheck after transitioning from shared to exclusive access.
-                if (const auto value_it = shard.values.find(key); value_it != shard.values.end() && !value_it->second.expired()) {
+                if (const auto value_it = shard.values.find(key); value_it != shard.values.end() && !value_it->second.expired())
+                {
                     published = value_it->second.value;
                 }
-                else {
+                else
+                {
                     auto [it, inserted] = shard.values.try_emplace(key, std::move(new_entry));
-                    if (!inserted) {
+                    if (!inserted)
+                    {
                         expired_entry.emplace(std::exchange(it->second, std::move(new_entry)));
                     }
                     published = it->second.value;
@@ -334,7 +352,8 @@ namespace xtd
 
                 shard.in_flight.erase(key);
             }
-            catch (...) {
+            catch (...)
+            {
                 const std::exception_ptr error = std::current_exception();
 
                 state->promise.set_exception(error);
@@ -348,10 +367,11 @@ namespace xtd
         }
 
         template<typename factory_t>
-            requires requires(factory_t&& factory, const key_t& key) {
-                {
-                    std::invoke(std::forward<factory_t>(factory), key)
-                } -> std::same_as<value_t>;
+            requires requires(factory_t&& factory, const key_t& key)
+        {
+            {
+                std::invoke(std::forward<factory_t>(factory), key)
+            } -> std::same_as<value_t>;
         }
         [[nodiscard]]
         cache_value_t get_or_create(const key_t& key, factory_t&& factory)
@@ -365,15 +385,18 @@ namespace xtd
             const time_point now = clock_t::now();
             std::size_t result = 0;
 
-            for (const auto& selected : m_shards) {
+            for (const auto& selected : m_shards)
+            {
                 std::vector<value_node_t> removed;
 
                 {
                     std::unique_lock lock{ selected->mutex };
                     removed.reserve(selected->values.size());
 
-                    for (auto it = selected->values.begin(); it != selected->values.end();) {
-                        if (!it->second.expired(now)) {
+                    for (auto it = selected->values.begin(); it != selected->values.end();)
+                    {
+                        if (!it->second.expired(now))
+                        {
                             ++it;
                             continue;
                         }
@@ -395,11 +418,14 @@ namespace xtd
             const auto now = clock_t::now();
             std::size_t result = 0;
 
-            for (const auto& selected : m_shards) {
+            for (const auto& selected : m_shards)
+            {
                 std::shared_lock lock{ selected->mutex };
 
-                for (const auto& item : selected->values) {
-                    if (!item.second.expired(now)) {
+                for (const auto& item : selected->values)
+                {
+                    if (!item.second.expired(now))
+                    {
                         ++result;
                     }
                 }
@@ -413,11 +439,14 @@ namespace xtd
         {
             const auto now = clock_t::now();
 
-            for (const auto& selected : m_shards) {
+            for (const auto& selected : m_shards)
+            {
                 std::shared_lock lock{ selected->mutex };
 
-                for (const auto& item : selected->values) {
-                    if (!item.second.expired(now)) {
+                for (const auto& item : selected->values)
+                {
+                    if (!item.second.expired(now))
+                    {
                         return false;
                     }
                 }
