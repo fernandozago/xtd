@@ -62,6 +62,7 @@
    CMakeLists.txt       Main build
    CMakePresets.json    Ready-made configurations for each platform/compiler
    generate-vs2026.ps1  Generates the Visual Studio 2026 solution (Windows)
+   generate-msvc-debug.ps1  Configures MSVC Debug and the clangd database
    run_tests.sh         Builds and runs the unit tests (Linux)
    run_tests.ps1        Builds and runs the unit tests (Windows)
    run_benchmarks.sh    Runs the benchmarks (Linux)
@@ -164,6 +165,15 @@
    (Replace "2026" with "2022" if that is your version.)
 
  3.4 Option C - Command line (Ninja + MSVC)
+   To configure Debug and generate the clangd compilation database from a
+   regular PowerShell terminal using Visual Studio 2026:
+
+       .\generate-msvc-debug.ps1
+
+   The script preserves existing build settings and generates
+   build\windows-msvc-debug\compile_commands.json. It does not configure the
+   calling terminal's compiler environment.
+
    Open the "Developer PowerShell for VS" (or "x64 Native Tools Command Prompt")
    in the project folder:
 
