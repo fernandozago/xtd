@@ -945,9 +945,18 @@ struct otel_native_transport : otel_transport_base {
     static constexpr std::chrono::milliseconds connect_timeout{1000};
     static constexpr std::chrono::milliseconds io_timeout{3000};
 
+#ifdef XTD_PLATFORM_WINDOWS
+    // The transport can outlive the process-wide socket runtime during static destruction.
+    platform::detail::winsock_runtime m_socket_runtime;
+#endif
+
     explicit otel_native_transport(const otel_sink_opts& opts)
     {
-        platform::ensure_socket_runtime();
+#ifdef XTD_PLATFORM_WINDOWS
+        if (m_socket_runtime.result() != 0) {
+            throw std::system_error{m_socket_runtime.result(), std::system_category(), "WSAStartup failed"};
+        }
+#endif
         parse_endpoint(opts.endpoint);
         build_request_prefix(opts);
     }
@@ -1131,7 +1140,7 @@ private:
         platform::socket_handle socket = platform::invalid_socket;
 
         for (const addrinfo* address = addresses; address != nullptr; address = address->ai_next) {
-            socket = platform::open_socket(address->ai_family, address->ai_socktype, address->ai_protocol);
+            socket = platform::detail::open_socket_initialized(address->ai_family, address->ai_socktype, address->ai_protocol);
 
             if (!platform::is_valid_socket(socket)) {
                 continue;
@@ -1212,12 +1221,6 @@ namespace xtd
 
     class otel_sink final : public log_sink {
     private:
-        static const std::string& get_hostname()
-        {
-            static const std::string hostname = platform::hostname();
-            return hostname;
-        }
-
         static constexpr std::string_view request_header =
             "{{\"resourceLogs\":["
                 "{{\"resource\":{{\"attributes\":["
@@ -1237,6 +1240,7 @@ namespace xtd
         static constexpr std::string_view request_footer = "]}]}]}";
 
         otel_sink_opts m_opts;
+        std::string m_hostname;
         std::string m_body;
         
         xtd::channel<std::shared_ptr<log_message>> m_channel;
@@ -1253,7 +1257,7 @@ namespace xtd
                 // Append Request Data
                 std::format_to(std::back_inserter(sink.m_body), request_header,
                     sink.m_opts.service_namespace, sink.m_opts.service_name, sink.m_opts.service_version,
-                    sink.m_opts.service_instance_id, get_hostname(), sink.m_opts.environment_name);
+                    sink.m_opts.service_instance_id, sink.m_hostname, sink.m_opts.environment_name);
 
                 sink.m_body += otel_serializer::serialize_record(**message);
 
@@ -1287,6 +1291,7 @@ namespace xtd
                 .flush_on_write = true,
             }, true)
             , m_opts(opts)
+            , m_hostname{platform::hostname()}
             , m_writer{m_channel}
             , m_transport{nullptr}
             , m_worker{}

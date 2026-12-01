@@ -391,22 +391,29 @@ namespace xtd::platform
         return socket != invalid_socket;
     }
 
+    namespace detail
+    {
+        [[nodiscard]] inline socket_handle open_socket_initialized(int family, int type, int protocol)
+        {
+#ifdef XTD_PLATFORM_WINDOWS
+            return ::WSASocketW(family, type, protocol, nullptr, 0, WSA_FLAG_OVERLAPPED | WSA_FLAG_NO_HANDLE_INHERIT);
+#elif defined(SOCK_CLOEXEC)
+            return ::socket(family, type | SOCK_CLOEXEC, protocol);
+#else
+            const socket_handle socket = ::socket(family, type, protocol);
+            if (socket >= 0) {
+                (void)::fcntl(socket, F_SETFD, FD_CLOEXEC);
+            }
+            return socket;
+#endif
+        }
+    }
+
     // Creates a socket that is not inherited by child processes. Returns invalid_socket on error.
     [[nodiscard]] inline socket_handle open_socket(int family, int type, int protocol = 0)
     {
         ensure_socket_runtime();
-
-#ifdef XTD_PLATFORM_WINDOWS
-        return ::WSASocketW(family, type, protocol, nullptr, 0, WSA_FLAG_OVERLAPPED | WSA_FLAG_NO_HANDLE_INHERIT);
-#elif defined(SOCK_CLOEXEC)
-        return ::socket(family, type | SOCK_CLOEXEC, protocol);
-#else
-        const socket_handle socket = ::socket(family, type, protocol);
-        if (socket >= 0) {
-            (void)::fcntl(socket, F_SETFD, FD_CLOEXEC);
-        }
-        return socket;
-#endif
+        return detail::open_socket_initialized(family, type, protocol);
     }
 
     inline int close_socket(socket_handle socket) noexcept

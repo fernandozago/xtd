@@ -3,26 +3,46 @@
     Starts the Grafana LGTM container using WSL containers.
 
 .DESCRIPTION
-    Uses the image, ports and data directory from grafana.yaml.
-    WSL containers do not support the YAML's unless-stopped restart policy;
-    this script uses always instead. To stop or restart the container, run:
-    wslc stop otel-lgtm
-    wslc start otel-lgtm
+    Runs in the foreground. Stop it with Ctrl+C or wslc stop otel-lgtm.
+    The container and any anonymous volumes are removed on exit.
+    Container data is permanently deleted.
 #>
 param()
 
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 
-$dataDir = Join-Path $PSScriptRoot 'data\grafana'
-New-Item -ItemType Directory -Path $dataDir -Force | Out-Null
+$wslc = (Get-Command wslc.exe -CommandType Application -ErrorAction Stop).Source
+$containerId = $null
+$cleanupErrors = @()
 
-& wslc run --detach --name otel-lgtm --restart always `
-    --publish 3000:3000 --publish 4317:4317 --publish 4318:4318 `
-    --mount "type=bind,source=$dataDir,target=/data" `
-    grafana/otel-lgtm:latest
-if ($LASTEXITCODE -ne 0) {
-    throw "wslc failed to start otel-lgtm (exit code $LASTEXITCODE)."
+try {
+    $containerId = & $wslc create --name otel-lgtm --restart no `
+        --publish 3000:3000 --publish 4317:4317 --publish 4318:4318 `
+        grafana/otel-lgtm:latest
+    if ($LASTEXITCODE -ne 0 -or -not $containerId) {
+        $containerId = $null
+        throw "Failed to create otel-lgtm (exit code $LASTEXITCODE)."
+    }
+
+    Write-Host 'Starting Grafana at http://localhost:3000. Press Ctrl+C to stop.'
+    & $wslc start --attach $containerId
+    if ($LASTEXITCODE -ne 0) {
+        throw "Grafana stopped with exit code $LASTEXITCODE."
+    }
 }
-
-Write-Host 'Grafana container started. Open http://localhost:3000'
+finally {
+    if ($containerId) {
+        & $wslc stop $containerId | Out-Host
+        if ($LASTEXITCODE -ne 0) {
+            $cleanupErrors += "Failed to stop container $containerId (exit code $LASTEXITCODE)."
+        }
+        & $wslc remove --force --volumes $containerId | Out-Host
+        if ($LASTEXITCODE -ne 0) {
+            $cleanupErrors += "Failed to remove container $containerId (exit code $LASTEXITCODE)."
+        }
+    }
+    if ($cleanupErrors.Count -gt 0) {
+        throw ($cleanupErrors -join [Environment]::NewLine)
+    }
+}

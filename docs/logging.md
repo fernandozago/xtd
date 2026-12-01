@@ -510,7 +510,8 @@ Logging threads never wait for the network: `write` only enqueues the message.
 ### Lifetime
 
 The destructor completes the sink's queue, waits for the worker to send what is
-queued, and joins it.
+queued, and joins it. On Windows, the native transport keeps Winsock initialized
+until that drain completes. Delivery remains best effort.
 
 ```cpp
 xtd::logger::instance().add_sink<xtd::otel_sink>(xtd::otel_sink_opts{

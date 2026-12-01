@@ -324,9 +324,10 @@
 
    To start the Grafana LGTM container on Windows using WSL containers:
        .\docker_compose\grafana.ps1
-   Open http://localhost:3000. Stop it with `wslc stop otel-lgtm` and start
-   the existing container with `wslc start otel-lgtm`. wslc uses the `always`
-   restart policy because it does not support the YAML's `unless-stopped`.
+   Open http://localhost:3000. Press Ctrl+C or run `wslc stop otel-lgtm`
+   to stop it. The script removes the container and any anonymous volumes on
+   exit, permanently deleting its data. It does not use or remove the
+   bind-mounted directory used by grafana.yaml.
 
  5.3 Benchmarks
    Use the scripts in the project root. They build in Release and run the
