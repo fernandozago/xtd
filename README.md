@@ -209,7 +209,7 @@ cmake --build --preset linux-gcc-coverage -j "$(nproc)"
 cmake --build --preset linux-gcc-coverage --target coverage
 ```
 
-The [GitHub Actions workflow](.github/workflows/tests-and-coverage.yml) builds and tests Windows (MSVC) and Linux (GCC 15) through the same CMake presets, and runs the coverage and benchmark suites. Automatic runs are currently disabled; it can be started manually.
+The [GitHub Actions workflow](.github/workflows/tests-and-coverage.yml) runs on pushes and pull requests to `main`, or manually. It builds and tests Windows (MSVC) and Linux (GCC 15), runs the coverage and benchmark suites, publishes JUnit results, and deploys successful coverage reports from `main` to GitHub Pages. The repository's Pages source must be set to GitHub Actions.
 
 ## Project TODO
 

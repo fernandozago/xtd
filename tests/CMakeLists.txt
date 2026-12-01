@@ -57,6 +57,9 @@ if(WIN32)
     # Process memory statistics (GetProcessMemoryInfo) used by the pipeline memory tests.
     target_link_libraries(tests PRIVATE psapi)
 endif()
+if(DEFINED XTD_TEST_OTEL_ENDPOINT)
+    target_compile_definitions(tests PRIVATE XTD_TEST_OTEL_ENDPOINT="${XTD_TEST_OTEL_ENDPOINT}")
+endif()
 
 xtd_configure_executable(tests)
 xtd_enable_warnings(tests)

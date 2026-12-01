@@ -11,6 +11,10 @@
 #include <system_error>
 #include <vector>
 
+#ifndef XTD_TEST_OTEL_ENDPOINT
+#define XTD_TEST_OTEL_ENDPOINT "http://127.0.0.1:4318/v1/logs"
+#endif
+
 //#define DEBUG_TEST
 
 namespace xtd_logging_tests {
@@ -235,9 +239,7 @@ namespace xtd_logging_tests {
 
             _logger.add_sink<xtd::otel_sink>(xtd::otel_sink_opts {
                 .min_log_level = xtd::log_level::trace,
-                // IP literal on purpose: an unresolvable hostname (e.g. "otel-lgtm" outside docker)
-                // makes getaddrinfo block for seconds per record on Windows.
-                .endpoint = "http://127.0.0.1:4318/v1/logs",
+                .endpoint = XTD_TEST_OTEL_ENDPOINT,
                 .service_namespace = "test-app",
                 .service_name = "test-app",
                 .service_version = "1.0.0",

@@ -1,17 +1,12 @@
 name: C++ Quality Pipeline
 
-# TEMPORARILY DISABLED: automatic runs (push / pull_request) are turned off.
-# The workflow can still be started by hand from the Actions tab (workflow_dispatch).
-# To re-enable, uncomment the push and pull_request triggers below.
 on:
-  # push:
-  #   branches:
-  #     - main
-  #
-  # pull_request:
-  #   branches:
-  #     - main
-
+  push:
+    branches:
+      - main
+  pull_request:
+    branches:
+      - main
   workflow_dispatch:
 
 jobs:
@@ -109,8 +104,14 @@ jobs:
           lcov --version
           genhtml --version
 
+      - name: Verify Grafana collector
+        run: curl --fail --silent --show-error http://otel-lgtm:13133/ready
+
       - name: Configure (coverage)
-        run: cmake --preset linux-gcc-coverage -DXTD_OTEL_DEBUG_TRANSPORT=ON
+        run: >-
+          cmake --preset linux-gcc-coverage
+          -DXTD_OTEL_DEBUG_TRANSPORT=ON
+          -DXTD_TEST_OTEL_ENDPOINT=http://otel-lgtm:4318/v1/logs
 
       - name: Build
         run: cmake --build --preset linux-gcc-coverage --parallel 4
@@ -122,6 +123,8 @@ jobs:
         if: always()
         run: |
           test -s build/linux-gcc-coverage/test-results/channels.xml
+          test -s build/linux-gcc-coverage/test-results/concurrent_cache.xml
+          test -s build/linux-gcc-coverage/test-results/logging.xml
           test -s build/linux-gcc-coverage/test-results/pipelines.xml
 
           echo "Generated JUnit reports:"
