@@ -10,73 +10,42 @@ on:
   workflow_dispatch:
 
 jobs:
-  cmake-build:
-    name: CMake ${{ matrix.preset }}
-    runs-on: ${{ matrix.os }}
+  test-windows:
+    name: Configure, Build, Test (Windows)
+    runs-on: windows-2025-vs2026
 
     permissions:
       contents: read
-
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - os: windows-latest
-            preset: windows-msvc-release
-          - os: ubuntu-26.04
-            preset: linux-gcc-release
 
     steps:
       - name: Checkout repository
         uses: actions/checkout@v5
 
-      - name: Install build dependencies (Linux)
-        if: runner.os == 'Linux'
-        shell: bash
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends libcurl4-openssl-dev
-          test "$(g++ -dumpversion | cut -d. -f1)" = 15
-          g++ --version
-
-      - name: Configure, build and test (Windows)
-        if: runner.os == 'Windows'
+      - name: Configure, build and test
         shell: cmd
         run: |
           for /f "usebackq tokens=*" %%i in (`"%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath`) do set "VS_PATH=%%i"
           if not defined VS_PATH exit /b 1
           call "%VS_PATH%\VC\Auxiliary\Build\vcvars64.bat"
           if errorlevel 1 exit /b 1
-          cmake --preset ${{ matrix.preset }}
+          cmake --preset windows-msvc-release
           if errorlevel 1 exit /b 1
-          cmake --build --preset ${{ matrix.preset }} --parallel 4
+          cmake --build --preset windows-msvc-release --parallel 4
           if errorlevel 1 exit /b 1
-          ctest --preset ${{ matrix.preset }} --no-tests=error
+          ctest --preset windows-msvc-release --no-tests=error
           if errorlevel 1 exit /b 1
-
-      - name: Configure (Linux)
-        if: runner.os == 'Linux'
-        run: cmake --preset ${{ matrix.preset }}
-
-      - name: Build (Linux)
-        if: runner.os == 'Linux'
-        run: cmake --build --preset ${{ matrix.preset }} --parallel 4
-
-      - name: Test (Linux)
-        if: runner.os == 'Linux'
-        run: ctest --preset ${{ matrix.preset }} --no-tests=error
 
       - name: Upload Release test results
         if: always() && !cancelled()
         uses: actions/upload-artifact@v7
         with:
-          name: release-test-results-${{ matrix.preset }}
-          path: build/${{ matrix.preset }}/test-results/*.xml
+          name: release-test-results-windows-msvc-release
+          path: build/windows-msvc-release/test-results/*.xml
           if-no-files-found: error
           retention-days: 14
 
-  test-suite:
-    name: Test Suite
+  test-linux:
+    name: Configure, Build, Test (Linux)
     runs-on: ubuntu-26.04
 
     permissions:
@@ -120,10 +89,28 @@ jobs:
       - name: Verify Grafana collector
         run: curl --fail --silent --show-error http://127.0.0.1:13133/ready
 
+      - name: Configure Release
+        run: cmake --preset linux-gcc-release
+
+      - name: Build Release
+        run: cmake --build --preset linux-gcc-release --parallel 4
+
+      - name: Test Release
+        run: ctest --preset linux-gcc-release --no-tests=error
+
+      - name: Upload Release test results
+        if: always() && !cancelled()
+        uses: actions/upload-artifact@v7
+        with:
+          name: release-test-results-linux-gcc-release
+          path: build/linux-gcc-release/test-results/*.xml
+          if-no-files-found: error
+          retention-days: 14
+
       - name: Configure (coverage)
         run: cmake --preset linux-gcc-coverage -DXTD_OTEL_DEBUG_TRANSPORT=ON
 
-      - name: Build
+      - name: Build (coverage)
         run: cmake --build --preset linux-gcc-coverage --parallel 4
 
       - name: Run tests and generate coverage
@@ -168,8 +155,8 @@ jobs:
         with:
           path: build/linux-gcc-coverage/coverage/html
 
-  benchmarks:
-    name: Benchmark Suite
+  benchmark-linux:
+    name: Benchmark (Linux)
     runs-on: ubuntu-26.04
 
     permissions:
@@ -202,15 +189,50 @@ jobs:
           CMAKE_BUILD_PARALLEL_LEVEL: 4
         run: ./run_benchmarks.sh
 
+      - name: Upload benchmark results
+        uses: actions/upload-artifact@v7
+        with:
+          name: benchmark-results-linux
+          path: benchmarks/results/linux/*.md
+          if-no-files-found: error
+          retention-days: 14
+
+  benchmark-windows:
+    name: Benchmark (Windows)
+    runs-on: windows-2025-vs2026
+
+    permissions:
+      contents: read
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v5
+
+      - name: Run benchmark suite
+        shell: pwsh
+        env:
+          CMAKE_BUILD_PARALLEL_LEVEL: 4
+        run: .\run_benchmarks.ps1
+
+      - name: Upload benchmark results
+        uses: actions/upload-artifact@v7
+        with:
+          name: benchmark-results-windows
+          path: benchmarks/results/windows/*.md
+          if-no-files-found: error
+          retention-days: 14
+
   publish-tests:
     name: Publish Test Results
     needs:
-      - cmake-build
+      - test-linux
+      - test-windows
+      - benchmark-linux
+      - benchmark-windows
 
     if: >-
       ${{
-        always() &&
-        needs.cmake-build.result != 'cancelled' &&
+        always() && !cancelled() &&
         (
           github.event_name != 'pull_request' ||
           github.event.pull_request.head.repo.full_name == github.repository
@@ -262,13 +284,17 @@ jobs:
   publish-coverage:
     name: Publish Coverage
     needs:
-      - test-suite
+      - test-linux
+      - test-windows
+      - benchmark-linux
+      - benchmark-windows
 
     if: >-
       ${{
+        always() && !cancelled() &&
         github.event_name != 'pull_request' &&
         github.ref == 'refs/heads/main' &&
-        needs.test-suite.result == 'success'
+        needs.test-linux.result == 'success'
       }}
 
     runs-on: ubuntu-latest
