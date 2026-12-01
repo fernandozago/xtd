@@ -6,9 +6,5 @@ Machine Spec:
 
 |               ms/GB |                GB/s |    err% |     total | xtd custom allocator throughput
 |--------------------:|--------------------:|--------:|----------:|:--------------------------------
-|                1.34 |              746.49 |    0.4% |      9.95 | `fixed_pool_resource / allocate+deallocate(1)`
-|                1.13 |              887.02 |    0.1% |      9.93 | `arena_pool_resource / allocate+deallocate(1)`
-|                3.11 |              321.57 |    0.2% |      9.94 | `unsynchronized_pool_resource / allocate+deallocate(1)`
-|                2.40 |              416.26 |    0.4% |      9.93 | `fixed_pool_resource / deque-fifo-burst(32)`
-|                1.85 |              539.77 |    0.2% |      9.80 | `arena_pool_resource / deque-fifo-burst(32)`
-|                3.87 |              258.15 |    0.4% |      9.93 | `unsynchronized_pool_resource / deque-fifo-burst(32)`
+|                1.03 |              970.13 |    0.3% |      9.90 | `data_segment_storage / allocate+deallocate(1)`
+|                1.58 |              634.49 |    0.8% |      9.90 | `data_segment_storage / deque-fifo-burst(32)`

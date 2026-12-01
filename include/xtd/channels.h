@@ -41,14 +41,15 @@
 
 namespace xtd
 {
-    enum class channel_read_errors : std::uint8_t {
+    enum class channel_read_errors : std::uint8_t
+    {
         REQUEST_CANCELLED = 1,
         CHANNEL_EMPTY = 2,
     };
 
-// =============================================================================
-// channel<T>
-// =============================================================================
+    // =============================================================================
+    // channel<T>
+    // =============================================================================
 
     template<typename T>
     class channel_writer;
@@ -127,23 +128,18 @@ namespace xtd
 
             if (strategy == block_strategy::WAIT)
             {
-                if (!internal_wait_to_write(lock, stop_token)) {
-                    return false;
-                }
+                if (!internal_wait_to_write(lock, stop_token)) return false;
             }
-            else {
-                if (m_writer_completed || full()) {
-                    return false;
-                }
+            else
+            {
+                if (m_writer_completed || full()) return false;
             }
 
             m_queue.emplace(std::forward<Args>(args)...);
 
             const bool notify = m_read_waiters != 0;
             lock.unlock();
-            if (notify) {
-                m_not_empty.notify_one();
-            }
+            if (notify) m_not_empty.notify_one();
 
             return true;
         }
@@ -173,13 +169,11 @@ namespace xtd
                 --m_read_waiters;
             }
 
-            if (stop_token.stop_requested()) {
+            if (stop_token.stop_requested())
                 return std::unexpected<channel_read_errors>(channel_read_errors::REQUEST_CANCELLED);
-            }
 
-            if (m_queue.empty()) {
+            if (m_queue.empty())
                 return std::unexpected<channel_read_errors>(channel_read_errors::CHANNEL_EMPTY);
-            }
 
             return {};
         }
@@ -190,14 +184,13 @@ namespace xtd
 
             if (strategy == block_strategy::WAIT)
             {
-                if (const auto result = internal_wait_to_read(lock, stop_token); !result) {
+                if (const auto result = internal_wait_to_read(lock, stop_token); !result)
                     return std::unexpected<channel_read_errors>(result.error());
-                }
             }
-            else {
-                if (m_queue.empty()) {
+            else
+            {
+                if (m_queue.empty())
                     return std::unexpected<channel_read_errors>(channel_read_errors::CHANNEL_EMPTY);
-                }
             }
 
             std::expected<T, channel_read_errors> result(std::in_place, std::move(m_queue.front()));
@@ -205,9 +198,7 @@ namespace xtd
 
             const bool notify = m_write_waiters != 0;
             lock.unlock();
-            if (notify) {
-                m_not_full.notify_one();
-            }
+            if (notify) m_not_full.notify_one();
 
             return result;
         }
@@ -245,9 +236,9 @@ namespace xtd
         }
     };
 
-// =============================================================================
-// channel_writer<T>
-// =============================================================================
+    // =============================================================================
+    // channel_writer<T>
+    // =============================================================================
 
     template<typename T>
     class channel_writer
@@ -334,9 +325,9 @@ namespace xtd
         }
     };
 
-// =============================================================================
-// channel_reader<T>
-// =============================================================================
+    // =============================================================================
+    // channel_reader<T>
+    // =============================================================================
 
     template<typename T>
     class channel_reader
