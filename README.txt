@@ -63,6 +63,7 @@
    CMakePresets.json    Ready-made configurations for each platform/compiler
    generate-vs2026.ps1  Generates the Visual Studio 2026 solution (Windows)
    generate-msvc-debug.ps1  Configures MSVC Debug and the clangd database
+   docker_compose\grafana.ps1  Starts the Grafana LGTM container using wslc
    run_tests.sh         Builds and runs the unit tests (Linux)
    run_tests.ps1        Builds and runs the unit tests (Windows)
    run_benchmarks.sh    Runs the benchmarks (Linux)
@@ -320,6 +321,12 @@
                  or  telnet localhost 9090
    Press Enter in the server terminal to stop it.
    Details: samples/chat/chat.md
+
+   To start the Grafana LGTM container on Windows using WSL containers:
+       .\docker_compose\grafana.ps1
+   Open http://localhost:3000. Stop it with `wslc stop otel-lgtm` and start
+   the existing container with `wslc start otel-lgtm`. wslc uses the `always`
+   restart policy because it does not support the YAML's `unless-stopped`.
 
  5.3 Benchmarks
    Use the scripts in the project root. They build in Release and run the
