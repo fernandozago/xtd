@@ -4,7 +4,7 @@
 #include <chrono>
 #include <cstddef>
 #include <deque>
-#include <memory_resource>
+#include <span>
 #include <string>
 
 #include <xtd/pipelines.h>
@@ -18,7 +18,6 @@ namespace
 constexpr std::size_t segment_size = 4096;
 constexpr std::size_t total_capacity_bytes = 131072;
 constexpr std::size_t pool_capacity = total_capacity_bytes / segment_size;
-constexpr std::size_t alignment = alignof(std::byte);
 constexpr std::size_t bytes_per_kb = 1024;
 constexpr std::size_t bytes_per_mb = 1024 * bytes_per_kb;
 constexpr std::size_t bytes_per_gb = 1024 * bytes_per_mb;
@@ -31,7 +30,7 @@ double bytes_to_gb(const std::size_t bytes)
     return static_cast<double>(bytes) / static_cast<double>(bytes_per_gb);
 }
 
-void run_roundtrip_benchmark(ankerl::nanobench::Bench& bench, const std::string& allocator_name, std::pmr::memory_resource&& resource)
+void run_roundtrip_benchmark(ankerl::nanobench::Bench& bench, const std::string& allocator_name, xtd::data_segment_storage&& resource)
 {
     const std::string case_name = allocator_name + " / allocate+deallocate(1)";
 
@@ -40,17 +39,17 @@ void run_roundtrip_benchmark(ankerl::nanobench::Bench& bench, const std::string&
         .run(case_name,
             [&resource]
             {
-                void* const pointer = resource.allocate(segment_size, alignment);
-                ankerl::nanobench::doNotOptimizeAway(pointer);
-                resource.deallocate(pointer, segment_size, alignment);
+                const auto slot = resource.acquire();
+                ankerl::nanobench::doNotOptimizeAway(slot.data());
+                resource.release(slot);
             });
 }
 
-void run_deque_fifo_burst_benchmark(ankerl::nanobench::Bench& bench, const std::string& allocator_name, std::pmr::memory_resource&& resource)
+void run_deque_fifo_burst_benchmark(ankerl::nanobench::Bench& bench, const std::string& allocator_name, xtd::data_segment_storage&& resource)
 {
     const std::string case_name = allocator_name + " / deque-fifo-burst(" + std::to_string(pool_capacity) + ")";
-    
-    std::deque<void*> segments;
+
+    std::deque<std::span<std::byte>> segments;
     bench
         .batch(bytes_to_gb(segment_size * pool_capacity))
         .run(case_name,
@@ -58,26 +57,26 @@ void run_deque_fifo_burst_benchmark(ankerl::nanobench::Bench& bench, const std::
             {
 
                 for (std::size_t i = 0; i < pool_capacity; ++i) {
-                    void* const pointer = resource.allocate(segment_size, alignment);
-                    segments.push_back(pointer);
-                    ankerl::nanobench::doNotOptimizeAway(pointer);
+                    const auto slot = resource.acquire();
+                    segments.push_back(slot);
+                    ankerl::nanobench::doNotOptimizeAway(slot.data());
                 }
 
                 while (!segments.empty()) {
-                    void* const pointer = segments.front();
+                    const auto slot = segments.front();
                     segments.pop_front();
-                    resource.deallocate(pointer, segment_size, alignment);
+                    resource.release(slot);
                 }
             });
 }
 
 void run_allocator_suite(ankerl::nanobench::Bench& bench)
 {
-    run_roundtrip_benchmark(bench, "arena_pool_resource", 
-        xtd::arena_pool_resource(segment_size, pool_capacity));
+    run_roundtrip_benchmark(bench, "data_segment_storage", 
+        xtd::data_segment_storage(segment_size, pool_capacity));
 
-    run_deque_fifo_burst_benchmark(bench, "arena_pool_resource", 
-        xtd::arena_pool_resource(segment_size, pool_capacity));
+    run_deque_fifo_burst_benchmark(bench, "data_segment_storage", 
+        xtd::data_segment_storage(segment_size, pool_capacity));
 }
 
 } // namespace

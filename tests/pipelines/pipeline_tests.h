@@ -406,17 +406,18 @@ TEST_CASE_METHOD(PipelineTests, "pipe_options: rejects zero buffer size", "[pipe
 }
 
 
-TEST_CASE_METHOD(PipelineTests, "pipe_options: rejects an overflowing arena size", "[pipeline]")
+TEST_CASE_METHOD(PipelineTests, "pipeline: reset and destruction release outstanding segments in FIFO order", "[pipeline]")
 {
-    constexpr std::size_t maximum = std::numeric_limits<std::size_t>::max();
-    CHECK_THROWS_AS(
-        xtd::pipeline(xtd::pipe_options{
-            .buffer_size = maximum / 2 + 1,
-            .resume_writer_threshold = 0,
-            .pause_writer_threshold = maximum,
-        }),
-        std::length_error
-    );
+    xtd::pipeline pipeline({.buffer_size = 4, .resume_writer_threshold = 4, .pause_writer_threshold = 10});
+    xtd::pipe_writer writer(pipeline);
+    xtd::pipe_reader reader(pipeline);
+    for (int iteration = 0; iteration < 3; ++iteration) {
+        REQUIRE(writer.write("abcdefgh") == 8);
+        writer.complete();
+        reader.complete();
+        pipeline.reset();
+    }
+    REQUIRE(writer.write("abcdefgh") == 8);
 }
 
 TEST_CASE_METHOD(PipelineTests, "pipe_options: supports pause_writer_threshold not multiple of buffer_size", "[pipeline]")

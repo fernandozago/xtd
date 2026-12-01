@@ -102,7 +102,7 @@ void benchmark(
     xtd::pipe_writer writer = xtd::pipe_writer(pipeline);
     std::size_t total_bytes_written = 0;
     std::string bench_name = std::format(
-        "arena_pool_resource / {} KB writes",
+        "{} KB writes",
         write_chunk_size / static_cast<double>(bytes_per_kb));
     bench
         .batch(bytes_to_mb(write_chunk_size))

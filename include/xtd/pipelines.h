@@ -10,7 +10,7 @@
 //   xtd::read_result           read snapshot and completion/cancellation state
 //   xtd::segmented_byte_view   non-owning view over the buffered segments
 //   xtd::position, from_end    positions inside a segmented_byte_view
-//   xtd::arena_pool_resource   segment allocator
+//   xtd::data_segment_storage  fixed-slot segment storage
 //   xtd::pipe_utils            ingestion helpers: files and any byte_source
 //                              (sockets via xtd::platform::socket_reader)
 //
@@ -33,7 +33,6 @@
 #include <functional>
 #include <limits>
 #include <memory>
-#include <memory_resource>
 #include <mutex>
 #include <new>
 #include <optional>
@@ -756,6 +755,161 @@ public:
 } // namespace xtd
 
 // =============================================================================
+// data_segment_storage
+// =============================================================================
+
+namespace xtd
+{
+
+class data_segment_storage final
+{
+private:
+    const std::size_t m_segment_size;
+    const std::size_t m_max_pool_size;
+    const std::size_t m_total_size;
+
+    std::byte* const m_storage;
+    std::byte* const m_end;
+
+    std::byte* m_head;
+    std::byte* m_tail;
+
+    std::size_t m_active_buffers{0};
+
+#ifdef PRINT_STATS
+    std::size_t m_total_allocations{0};
+    std::size_t m_total_deallocations{0};
+    std::size_t m_reused_buffers{0};
+    std::size_t m_failed_allocations{0};
+    std::size_t m_peak_active_buffers{0};
+#endif
+
+    [[nodiscard]]
+    static std::size_t calculate_total_size(const std::size_t buffer_size, const std::size_t max_pool_size)
+    {
+        if (buffer_size == 0 || max_pool_size == 0) {
+            throw std::invalid_argument("arena buffer size and capacity must be > 0");
+        }
+        if (max_pool_size > std::numeric_limits<std::size_t>::max() / buffer_size) {
+            throw std::length_error("arena size exceeds size_t");
+        }
+        return buffer_size * max_pool_size;
+    }
+
+    [[nodiscard]]
+    std::byte* advance(std::byte* pointer) const noexcept
+    {
+        pointer += m_segment_size;
+        if (pointer == m_end) {
+            return m_storage;
+        }
+        return pointer;
+    }
+
+public:
+    [[nodiscard]]
+    std::span<std::byte> acquire()
+    {
+        if (m_active_buffers == m_max_pool_size) {
+#ifdef PRINT_STATS
+            ++m_failed_allocations;
+#endif
+            throw std::bad_alloc{};
+        }
+
+        std::byte* const buffer = m_head;
+        m_head = advance(m_head);
+        ++m_active_buffers;
+
+#ifdef PRINT_STATS
+        ++m_total_allocations;
+
+        if (m_total_allocations > m_max_pool_size) {
+            ++m_reused_buffers;
+        }
+
+        m_peak_active_buffers =
+            std::max(m_peak_active_buffers, m_active_buffers);
+#endif
+
+        return {buffer, m_segment_size};
+    }
+
+    void release(std::span<std::byte> slot)
+    {
+        if (m_active_buffers == 0 || slot.data() != m_tail || slot.size() != m_segment_size) {
+            throw std::invalid_argument("arena slots must be released in allocation order");
+        }
+        m_tail = advance(m_tail);
+        --m_active_buffers;
+
+#ifdef PRINT_STATS
+        ++m_total_deallocations;
+#endif
+    }
+
+    data_segment_storage(const data_segment_storage&) = delete;
+    data_segment_storage& operator=(const data_segment_storage&) = delete;
+
+    data_segment_storage(data_segment_storage&&) = delete;
+    data_segment_storage& operator=(data_segment_storage&&) = delete;
+
+    explicit data_segment_storage(const std::size_t buffer_size, const std::size_t max_pool_size)
+        : m_segment_size{buffer_size}
+        , m_max_pool_size{max_pool_size}
+        , m_total_size{calculate_total_size(buffer_size, max_pool_size)}
+        , m_storage{static_cast<std::byte*>(::operator new(m_total_size))}
+        , m_end{m_storage + m_total_size}
+        , m_head{m_storage}
+        , m_tail{m_storage}
+    {
+    }
+
+    ~data_segment_storage()
+    {
+#ifdef PRINT_STATS
+        try {
+            std::println("data_segment_storage usage:");
+            std::println(
+                "  buffer size:         {}",
+                m_segment_size);
+            std::println(
+                "  arena capacity:      {}",
+                m_max_pool_size);
+            std::println(
+                "  arena bytes:         {}",
+                m_total_size);
+            std::println(
+                "  total allocations:   {}",
+                m_total_allocations);
+            std::println(
+                "  total deallocations: {}",
+                m_total_deallocations);
+            std::println(
+                "  reused buffers:      {}",
+                m_reused_buffers);
+            std::println(
+                "  failed allocations:  {}",
+                m_failed_allocations);
+            std::println(
+                "  peak active:         {}",
+                m_peak_active_buffers);
+            std::println(
+                "  active at shutdown:  {}",
+                m_active_buffers);
+        }
+        catch (...) {
+        }
+#endif
+
+        assert(m_active_buffers == 0);
+        ::operator delete(m_storage);
+    }
+};
+
+} // namespace xtd
+
+// =============================================================================
 // data_segment (internal storage unit)
 // =============================================================================
 
@@ -765,28 +919,23 @@ namespace xtd
 struct data_segment
 {
 private:
-    std::pmr::memory_resource& m_resource;
-    std::byte* m_buffer;
+    data_segment_storage& m_resource;
+    const std::span<std::byte> m_buffer;
     std::span<std::byte> m_writable_span;
     std::span<const std::byte> m_readable_span;
-    const std::size_t m_capacity;
 
 public:
-    static constexpr std::size_t buffer_alignment = alignof(std::byte);
-
-    explicit data_segment(const std::size_t buffer_size, std::pmr::memory_resource& resource)
+    explicit data_segment(data_segment_storage& resource)
         : m_resource{resource}
-        , m_buffer{static_cast<std::byte*>(resource.allocate(buffer_size, buffer_alignment))}
-        , m_writable_span{m_buffer, buffer_size}
-        , m_readable_span{m_buffer, std::size_t{0}}
-        , m_capacity{buffer_size}
+        , m_buffer{resource.acquire()}
+        , m_writable_span{m_buffer}
+        , m_readable_span{m_buffer.data(), std::size_t{0}}
     {
-        assert(buffer_size > 0);
     }
 
     ~data_segment()
     {
-        m_resource.deallocate(m_buffer, m_capacity, buffer_alignment);
+        m_resource.release(m_buffer);
     }
 
     data_segment(const data_segment&) = delete;
@@ -798,7 +947,7 @@ public:
     [[nodiscard]]
     std::size_t capacity() const noexcept
     {
-        return m_capacity;
+        return m_buffer.size();
     }
 
     [[nodiscard]]
@@ -939,168 +1088,6 @@ public:
 } // namespace xtd
 
 // =============================================================================
-// arena_pool_resource
-// =============================================================================
-
-namespace xtd
-{
-
-class arena_pool_resource final : public std::pmr::memory_resource
-{
-private:
-    static constexpr std::size_t buffer_alignment = alignof(std::byte);
-
-    const std::size_t m_segment_size;
-    const std::size_t m_max_pool_size;
-    const std::size_t m_total_size;
-
-    std::byte* const m_storage;
-    std::byte* const m_end;
-
-    std::byte* m_head;
-    std::byte* m_tail;
-
-    std::size_t m_active_buffers{0};
-
-#ifdef PRINT_STATS
-    std::size_t m_total_allocations{0};
-    std::size_t m_total_deallocations{0};
-    std::size_t m_reused_buffers{0};
-    std::size_t m_failed_allocations{0};
-    std::size_t m_peak_active_buffers{0};
-#endif
-
-    [[nodiscard]]
-    static std::size_t calculate_total_size(const std::size_t buffer_size, const std::size_t max_pool_size)
-    {
-        if (buffer_size == 0 || max_pool_size == 0) {
-            throw std::invalid_argument("arena buffer size and capacity must be > 0");
-        }
-        if (max_pool_size > std::numeric_limits<std::size_t>::max() / buffer_size) {
-            throw std::length_error("arena size exceeds size_t");
-        }
-        return buffer_size * max_pool_size;
-    }
-
-    [[nodiscard]]
-    std::byte* advance(std::byte* pointer) const noexcept
-    {
-        pointer += m_segment_size;
-        if (pointer == m_end) {
-            return m_storage;
-        }
-        return pointer;
-    }
-
-    [[nodiscard]]
-    void* do_allocate(const std::size_t bytes, const std::size_t alignment) override
-    {
-        if (bytes != m_segment_size || alignment != buffer_alignment || m_active_buffers == m_max_pool_size) {
-#ifdef PRINT_STATS
-            ++m_failed_allocations;
-#endif
-            throw std::bad_alloc{};
-        }
-
-        std::byte* const buffer = m_head;
-        m_head = advance(m_head);
-        ++m_active_buffers;
-
-#ifdef PRINT_STATS
-        ++m_total_allocations;
-
-        if (m_total_allocations > m_max_pool_size) {
-            ++m_reused_buffers;
-        }
-
-        m_peak_active_buffers =
-            std::max(m_peak_active_buffers, m_active_buffers);
-#endif
-
-        return buffer;
-    }
-
-    void do_deallocate([[maybe_unused]] void* const pointer, [[maybe_unused]] const std::size_t bytes, [[maybe_unused]] const std::size_t alignment) noexcept override
-    {
-        assert(m_active_buffers > 0);
-        m_tail = advance(m_tail);
-        --m_active_buffers;
-
-#ifdef PRINT_STATS
-        ++m_total_deallocations;
-#endif
-    }
-
-    [[nodiscard]]
-    bool do_is_equal(
-        const std::pmr::memory_resource& other) const noexcept override
-    {
-        return this == &other;
-    }
-
-public:
-    arena_pool_resource(const arena_pool_resource&) = delete;
-    arena_pool_resource& operator=(const arena_pool_resource&) = delete;
-
-    arena_pool_resource(arena_pool_resource&&) = delete;
-    arena_pool_resource& operator=(arena_pool_resource&&) = delete;
-
-    explicit arena_pool_resource(const std::size_t buffer_size, const std::size_t max_pool_size)
-        : m_segment_size{buffer_size}
-        , m_max_pool_size{max_pool_size}
-        , m_total_size{calculate_total_size(buffer_size,max_pool_size)}
-        , m_storage{static_cast<std::byte*>(::operator new(m_total_size))}
-        , m_end{m_storage + m_total_size}
-        , m_head{m_storage}
-        , m_tail{m_storage}
-    {
-    }
-
-    ~arena_pool_resource() override
-    {
-#ifdef PRINT_STATS
-        try {
-            std::println("arena_pool_resource usage:");
-            std::println(
-                "  buffer size:         {}",
-                m_segment_size);
-            std::println(
-                "  arena capacity:      {}",
-                m_max_pool_size);
-            std::println(
-                "  arena bytes:         {}",
-                m_total_size);
-            std::println(
-                "  total allocations:   {}",
-                m_total_allocations);
-            std::println(
-                "  total deallocations: {}",
-                m_total_deallocations);
-            std::println(
-                "  reused buffers:      {}",
-                m_reused_buffers);
-            std::println(
-                "  failed allocations:  {}",
-                m_failed_allocations);
-            std::println(
-                "  peak active:         {}",
-                m_peak_active_buffers);
-            std::println(
-                "  active at shutdown:  {}",
-                m_active_buffers);
-        }
-        catch (...) {
-        }
-#endif
-
-        assert(m_active_buffers == 0);
-        ::operator delete(m_storage);
-    }
-};
-
-} // namespace xtd
-
-// =============================================================================
 // pipeline
 // =============================================================================
 
@@ -1145,7 +1132,7 @@ namespace xtd
         };
 
         // Larger/aligned objects first.
-        arena_pool_resource m_allocator;
+        data_segment_storage m_allocator;
         std::deque<data_segment> m_segments{};
 
         mutable std::mutex m_mutex{};
@@ -1345,7 +1332,7 @@ namespace xtd
 
         data_segment& get_segment() {
             if (m_segments.empty() || m_segments.back().full()) {
-                m_segments.emplace_back(m_buffer_size, m_allocator);
+                m_segments.emplace_back(m_allocator);
                 m_actual_buffered_size += m_buffer_size;
             }
             return m_segments.back();
@@ -1520,8 +1507,7 @@ namespace xtd
             }
 
             const std::size_t max_pooled_segments =
-                options.pause_writer_threshold / options.buffer_size
-                + static_cast<std::size_t>(options.pause_writer_threshold % options.buffer_size != 0);
+                options.pause_writer_threshold / options.buffer_size;
 
             return {
                 .buffer_size = options.buffer_size,
@@ -1548,6 +1534,9 @@ namespace xtd
         ~pipeline() {
             complete_writer();
             complete_reader();
+            while (!m_segments.empty()) {
+                m_segments.pop_front();
+            }
         }
 
         explicit pipeline(pipe_options options = {})

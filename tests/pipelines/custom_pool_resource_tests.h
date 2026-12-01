@@ -12,8 +12,8 @@ struct CustomPoolResourceTests {};
 
 TEST_CASE_METHOD(CustomPoolResourceTests, "custom pool starts empty with full writable capacity", "[pipeline][custom-pool]")
 {
-    xtd::arena_pool_resource pool(8, 1);
-    xtd::data_segment segment(8, pool);
+    xtd::data_segment_storage pool(8, 1);
+    xtd::data_segment segment(pool);
 
     CHECK(segment.capacity() == 8);
     CHECK(segment.readable_size() == 0);
@@ -26,8 +26,8 @@ TEST_CASE_METHOD(CustomPoolResourceTests, "custom pool starts empty with full wr
 
 TEST_CASE_METHOD(CustomPoolResourceTests, "custom pool copy_from appends readable bytes until capacity", "[pipeline][custom-pool]")
 {
-    xtd::arena_pool_resource pool(5, 1);
-    xtd::data_segment segment(5, pool);
+    xtd::data_segment_storage pool(5, 1);
+    xtd::data_segment segment(pool);
     const std::array<std::byte, 7> source = {
         std::byte{'A'},
         std::byte{'B'},
@@ -59,8 +59,8 @@ TEST_CASE_METHOD(CustomPoolResourceTests, "custom pool copy_from appends readabl
 }
 TEST_CASE_METHOD(CustomPoolResourceTests, "custom pool advance consumes readable bytes and rejects over-consume", "[pipeline][custom-pool]")
 {
-    xtd::arena_pool_resource pool(6, 1);
-    xtd::data_segment segment(6, pool);
+    xtd::data_segment_storage pool(6, 1);
+    xtd::data_segment segment(pool);
     const std::array<std::byte, 4> source = {
         std::byte{'x'},
         std::byte{'y'},
@@ -81,11 +81,11 @@ TEST_CASE_METHOD(CustomPoolResourceTests, "custom pool advance consumes readable
 }
 TEST_CASE_METHOD(CustomPoolResourceTests, "read_result skips empty data segments when building readable view", "[pipeline][custom-pool]")
 {
-    xtd::arena_pool_resource pool(8, 3);
+    xtd::data_segment_storage pool(8, 3);
     std::deque<xtd::data_segment> segments;
-    segments.emplace_back(8, pool); // remains empty
-    segments.emplace_back(8, pool); // receives payload
-    segments.emplace_back(8, pool); // remains empty
+    segments.emplace_back(pool); // remains empty
+    segments.emplace_back(pool); // receives payload
+    segments.emplace_back(pool); // remains empty
     const std::array<std::byte, 4> payload = {
         std::byte{'t'},
         std::byte{'e'},
@@ -103,68 +103,95 @@ TEST_CASE_METHOD(CustomPoolResourceTests, "read_result skips empty data segments
     CHECK(buffer.to_string() == "test");
     CHECK(buffer.segment_count() == 1);
     CHECK(pending_read_size == payload.size());
+    while (!segments.empty()) segments.pop_front();
 }
 
 TEST_CASE_METHOD(CustomPoolResourceTests, "arena pool reuses buffers after wraparound", "[pipeline][custom-pool]")
 {
-    xtd::arena_pool_resource pool(8, 3);
+    xtd::data_segment_storage pool(8, 3);
 
-    void* first = pool.allocate(8, alignof(std::byte));
-    void* second = pool.allocate(8, alignof(std::byte));
-    void* third = pool.allocate(8, alignof(std::byte));
-    CHECK(first != second);
-    CHECK(second != third);
-    CHECK(third != first);
+    auto first = pool.acquire();
+    auto second = pool.acquire();
+    auto third = pool.acquire();
+    CHECK(first.data() != second.data());
+    CHECK(second.data() != third.data());
+    CHECK(third.data() != first.data());
+    CHECK(second.data() == first.data() + 8);
+    CHECK(third.data() == second.data() + 8);
 
-    pool.deallocate(first, 8, alignof(std::byte));
-    pool.deallocate(second, 8, alignof(std::byte));
-    void* reused_first = pool.allocate(8, alignof(std::byte));
-    void* reused_second = pool.allocate(8, alignof(std::byte));
-    CHECK(reused_first == first);
-    CHECK(reused_second == second);
+    pool.release(first);
+    pool.release(second);
+    auto reused_first = pool.acquire();
+    auto reused_second = pool.acquire();
+    CHECK(reused_first.data() == first.data());
+    CHECK(reused_second.data() == second.data());
 
-    pool.deallocate(third, 8, alignof(std::byte));
-    pool.deallocate(reused_first, 8, alignof(std::byte));
-    pool.deallocate(reused_second, 8, alignof(std::byte));
+    pool.release(third);
+    pool.release(reused_first);
+    pool.release(reused_second);
 }
 
 TEST_CASE_METHOD(CustomPoolResourceTests, "arena pool follows FIFO allocation order", "[pipeline][custom-pool]")
 {
-    xtd::arena_pool_resource pool(8, 2);
+    xtd::data_segment_storage pool(8, 2);
 
-    void* first = pool.allocate(8, alignof(std::byte));
-    void* second = pool.allocate(8, alignof(std::byte));
-    pool.deallocate(first, 8, alignof(std::byte));
+    auto first = pool.acquire();
+    auto second = pool.acquire();
+    std::array<std::byte, 8> foreign{};
+    CHECK_THROWS_AS(pool.release(second), std::invalid_argument);
+    CHECK_THROWS_AS(pool.release(first.first(4)), std::invalid_argument);
+    CHECK_THROWS_AS(pool.release(foreign), std::invalid_argument);
+    CHECK_THROWS_AS(pool.acquire(), std::bad_alloc);
+    pool.release(first);
 
-    void* third = pool.allocate(8, alignof(std::byte));
-    CHECK(third == first);
+    auto third = pool.acquire();
+    CHECK(third.data() == first.data());
 
-    pool.deallocate(second, 8, alignof(std::byte));
-    pool.deallocate(third, 8, alignof(std::byte));
+    pool.release(second);
+    pool.release(third);
+    CHECK_THROWS_AS(pool.release(third), std::invalid_argument);
+}
+
+TEST_CASE_METHOD(CustomPoolResourceTests, "arena pool repeatedly wraps without overlapping live slots", "[pipeline][custom-pool]")
+{
+    xtd::data_segment_storage pool(3, 3);
+    for (std::size_t iteration = 0; iteration < 20; ++iteration) {
+        auto first = pool.acquire();
+        auto second = pool.acquire();
+        first[0] = std::byte{1};
+        second[0] = std::byte{2};
+        pool.release(first);
+        auto third = pool.acquire();
+        CHECK(third.data() != second.data());
+        third[0] = std::byte{3};
+        CHECK(second[0] == std::byte{2});
+        pool.release(second);
+        pool.release(third);
+    }
 }
 
 TEST_CASE_METHOD(CustomPoolResourceTests, "arena pool rejects invalid dimensions", "[pipeline][custom-pool]")
 {
-    CHECK_THROWS_AS(xtd::arena_pool_resource(0, 1), std::invalid_argument);
-    CHECK_THROWS_AS(xtd::arena_pool_resource(1, 0), std::invalid_argument);
+    CHECK_THROWS_AS(xtd::data_segment_storage(0, 1), std::invalid_argument);
+    CHECK_THROWS_AS(xtd::data_segment_storage(1, 0), std::invalid_argument);
 }
 
 TEST_CASE_METHOD(CustomPoolResourceTests, "arena pool rejects capacity overflow", "[pipeline][custom-pool]")
 {
     const std::size_t largest_size = std::numeric_limits<std::size_t>::max();
-    CHECK_THROWS_AS(xtd::arena_pool_resource(largest_size, 2), std::length_error);
+    CHECK_THROWS_AS(xtd::data_segment_storage(largest_size, 2), std::length_error);
 }
 
-TEST_CASE_METHOD(CustomPoolResourceTests, "arena pool rejects invalid allocations", "[pipeline][custom-pool]")
+TEST_CASE_METHOD(CustomPoolResourceTests, "arena pool rejects exhausted allocations", "[pipeline][custom-pool]")
 {
-    xtd::arena_pool_resource pool(8, 1);
-
-    CHECK_THROWS_AS(pool.allocate(4, alignof(std::byte)), std::bad_alloc);
-    CHECK_THROWS_AS(pool.allocate(8, alignof(std::max_align_t)), std::bad_alloc);
-
-    void* buffer = pool.allocate(8, alignof(std::byte));
-    CHECK_THROWS_AS(pool.allocate(8, alignof(std::byte)), std::bad_alloc);
-    pool.deallocate(buffer, 8, alignof(std::byte));
+    xtd::data_segment_storage pool(8, 1);
+    auto buffer = pool.acquire();
+    CHECK(buffer.size() == 8);
+    CHECK_THROWS_AS(pool.acquire(), std::bad_alloc);
+    pool.release(buffer);
+    auto reused = pool.acquire();
+    CHECK(reused.data() == buffer.data());
+    pool.release(reused);
 }
 } // namespace xtd_custom_pool_resource_tests
 

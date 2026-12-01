@@ -73,7 +73,7 @@ xtd::read_result
 xtd::segmented_byte_view
 xtd::from_end
 xtd::position
-xtd::arena_pool_resource
+xtd::data_segment_storage
 xtd::byte_source
 xtd::pipe_utils
 ```
@@ -102,9 +102,9 @@ struct pipe_options {
 | `resume_writer_threshold` | Maximum unread byte count at which a paused writer may resume, provided writable capacity is available |
 | `pause_writer_threshold` | Limit used to decide whether another full segment can be allocated |
 
-The pipeline always uses `arena_pool_resource` for its segments. The former
-`allocator` option, `allocator_kind`, and `fixed_pool_resource` have been removed;
-callers using allocator selection must remove that setting.
+The pipeline always uses `data_segment_storage` for its segments. The former
+`arena_pool_resource` type was renamed to `data_segment_storage`; the `allocator`
+option, `allocator_kind`, and `fixed_pool_resource` have been removed.
 
 ### Validation
 
@@ -114,8 +114,7 @@ Construction throws `std::invalid_argument` unless:
 - `pause_writer_threshold >= buffer_size` (zero does not disable backpressure);
 - `resume_writer_threshold <= pause_writer_threshold`.
 
-Construction also throws `std::length_error` if the required arena size would
-overflow `std::size_t`; allocating the arena may throw `std::bad_alloc`.
+Allocating the arena may throw `std::bad_alloc`.
 
 ### Current threshold policy
 
@@ -208,22 +207,25 @@ all previous read views and positions are invalid afterward.
 
 ### Internal segment pooling
 
-The implementation stores data in fixed-size segments. `arena_pool_resource`
+The implementation stores data in fixed-size segments. `data_segment_storage`
 allocates one contiguous arena at pipeline construction, sized for
-`ceil(pause_writer_threshold / buffer_size)` segments. Snapshots expose segmented
+`floor(pause_writer_threshold / buffer_size)` segments. Snapshots expose segmented
 views without flattening.
 
-`arena_pool_resource` is also a public `std::pmr::memory_resource`, constructed
-with positive `(buffer_size, max_pool_size)` values. It is a fixed-capacity ring
-for FIFO allocations and deallocations; all buffers must be returned before it
-is destroyed. Requests must match the configured buffer size and byte alignment.
-Invalid dimensions throw `std::invalid_argument`, a size overflow throws
-`std::length_error`, and unsupported or exhausted allocation requests throw
-`std::bad_alloc`. Define `PRINT_STATS` to print allocator statistics on destruction.
+`data_segment_storage` is a specialized fixed-slot ring, not a
+`std::pmr::memory_resource`. It is constructed with positive
+`(buffer_size, max_pool_size)` values. `acquire()` returns a writable byte span;
+`release(slot)` requires the exact span for the oldest outstanding slot and
+throws `std::invalid_argument` otherwise, without changing the pool. Acquiring
+from a full pool throws `std::bad_alloc`. All slots must be returned before
+destruction. The arena is not thread-safe; the pipeline synchronizes access.
+Invalid dimensions throw `std::invalid_argument` and size overflow throws
+`std::length_error`. Define `PRINT_STATS` to print allocator statistics on destruction.
 
 The header also exposes `data_segment`, the internal non-copyable, non-movable
-storage unit. It is constructed with a positive buffer size and a memory
-resource that must outlive it. Its public operations include `capacity()`,
+storage unit. Construct it with an arena that must outlive it; segments must be
+destroyed in allocation order. An invalid destruction order terminates the
+program because a destructor cannot propagate a release error. Its public operations include `capacity()`,
 `readable_size()`, `readable_bytes()`, `writable_size()`, `writable_bytes()`,
 `advance_read(size)`, `full()`, and `copy_from(source, size)`;
 `advance_read` throws `std::out_of_range` if it exceeds the readable bytes.
