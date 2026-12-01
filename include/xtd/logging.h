@@ -31,19 +31,19 @@
 // OpenTelemetry transport selection
 // -----------------------------------------------------------------------------
 #if defined(OTEL_NATIVE_REQUEST) && !defined(XTD_OTEL_TRANSPORT_NATIVE)
-    #define XTD_OTEL_TRANSPORT_NATIVE
+#define XTD_OTEL_TRANSPORT_NATIVE
 #endif
 
 #if defined(XTD_OTEL_TRANSPORT_CURL) && defined(XTD_OTEL_TRANSPORT_NATIVE)
-    #error "Define only one of XTD_OTEL_TRANSPORT_CURL or XTD_OTEL_TRANSPORT_NATIVE"
+#error "Define only one of XTD_OTEL_TRANSPORT_CURL or XTD_OTEL_TRANSPORT_NATIVE"
 #endif
 
 #if !defined(XTD_OTEL_TRANSPORT_CURL) && !defined(XTD_OTEL_TRANSPORT_NATIVE)
-    #define XTD_OTEL_TRANSPORT_NATIVE
+#define XTD_OTEL_TRANSPORT_NATIVE
 #endif
 
 #ifdef XTD_OTEL_TRANSPORT_CURL
-    #include <curl/curl.h>
+#include <curl/curl.h>
 #endif
 
 // -----------------------------------------------------------------------------
@@ -72,14 +72,19 @@
 #include <vector>
 
 #ifdef OTEL_DEBUG_TRANSPORT
-    #include <print>
+#include <print>
 #endif
-// =============================================================================
-// Log levels and messages
-// =============================================================================
+namespace xtd_logging_tests {
+    struct LoggingTests;
+}
 
-namespace xtd 
+namespace xtd
 {
+
+    // =============================================================================
+    // Log levels and messages
+    // =============================================================================
+
     enum class log_level {
         trace,
         debug,
@@ -89,8 +94,8 @@ namespace xtd
         critical
     };
 
-// <excpt.h> (pulled in by <windows.h>) defines a function-like `exception_info()` macro.
-// Suspend it while declaring xtd::exception_info so the header works in any include order.
+    // <excpt.h> (pulled in by <windows.h>) defines a function-like `exception_info()` macro.
+    // Suspend it while declaring xtd::exception_info so the header works in any include order.
 #pragma push_macro("exception_info")
 #undef exception_info
 
@@ -101,8 +106,7 @@ namespace xtd
         exception_info(const std::exception& ex)
             : type(typeid(ex).name())
             , message(ex.what())
-        {
-        }
+        {}
     };
 
 #pragma pop_macro("exception_info")
@@ -147,26 +151,25 @@ namespace xtd
                 }
             }
 
-            return {buffer, static_cast<int>(microseconds), tz};
+            return { buffer, static_cast<int>(microseconds), tz };
         }
 
-        
+
     protected:
         log_message(std::optional<exception_info>&& ex_info, std::source_location&& location, log_level level, std::string_view format)
-            : m_timestamp{std::chrono::system_clock::now()}
-            , m_exception{std::move(ex_info)}
-            , m_format{format}
-            , m_location{std::move(location)}
-            , m_level{level}
-        {
-        }
+            : m_timestamp{ std::chrono::system_clock::now() }
+            , m_exception{ std::move(ex_info) }
+            , m_format{ format }
+            , m_location{ std::move(location) }
+            , m_level{ level }
+        {}
 
         std::chrono::system_clock::time_point m_timestamp;
         std::optional<exception_info> m_exception;
         std::string m_format;
         std::source_location m_location;
         log_level m_level;
-        
+
     private:
         template <typename... Args>
         friend struct log_message_impl;
@@ -179,16 +182,19 @@ namespace xtd
         template <typename T>
         static auto own(T&& value) {
             using raw_t = std::remove_reference_t<T>;
-            using type =  std::remove_cvref_t<T>;
+            using type = std::remove_cvref_t<T>;
 
             if constexpr (std::is_same_v<type, std::string_view>) {
-                return std::string{value};
-            } else if constexpr (std::is_array_v<raw_t> && std::is_same_v<std::remove_cv_t<std::remove_extent_t<raw_t>>, char>) {
-                return std::string{value};
-            } else if constexpr (std::is_pointer_v<type> && std::is_same_v<std::remove_cv_t<std::remove_pointer_t<type>>, char>) {
-                return std::string{value ? value : ""};
-            } else {
-                return type{std::forward<T>(value)};
+                return std::string{ value };
+            }
+            else if constexpr (std::is_array_v<raw_t> && std::is_same_v<std::remove_cv_t<std::remove_extent_t<raw_t>>, char>) {
+                return std::string{ value };
+            }
+            else if constexpr (std::is_pointer_v<type> && std::is_same_v<std::remove_cv_t<std::remove_pointer_t<type>>, char>) {
+                return std::string{ value ? value : "" };
+            }
+            else {
+                return type{ std::forward<T>(value) };
             }
         }
 
@@ -211,11 +217,12 @@ namespace xtd
                 try {
                     std::apply([&](const auto&... values) {
                         std::vformat_to(std::back_inserter(m_formatted_message), m_format, std::make_format_args(values...));
-                    }, m_args);
-                } catch (const std::exception& ex) {
+                        }, m_args);
+                }
+                catch (const std::exception& ex) {
                     m_formatted_message = std::format("Error formatting message: {} -> format=`{}`", ex.what(), m_format);
                 }
-            });
+                });
 
             return m_formatted_message;
         }
@@ -226,51 +233,47 @@ namespace xtd
 
                 std::apply([this](const auto&... args) {
                     (m_formatted_args.push_back(std::format("{}", args)), ...);
-                }, m_args);
-            });
+                    }, m_args);
+                });
 
             return m_formatted_args;
         }
 
     public:
         log_message_impl(std::optional<exception_info>&& ex_info, std::source_location&& location, log_level level, std::format_string<Args...> format, Args&&... args)
-            : log_message{std::forward<std::optional<exception_info>>(ex_info), std::forward<std::source_location>(location), level, std::string{format.get()}}
-            , m_args{own(std::forward<Args>(args))...}
-        {
-        }
+            : log_message{ std::forward<std::optional<exception_info>>(ex_info), std::forward<std::source_location>(location), level, std::string{ format.get() } }
+            , m_args{ own(std::forward<Args>(args))... }
+        {}
     };
 
-}
+    // =============================================================================
+    // Sink options
+    // =============================================================================
 
-// =============================================================================
-// Sink options
-// =============================================================================
-
-namespace xtd 
-{
-    namespace utils {
-        inline void validate_required_string(std::string_view name, const std::string& value) {
-            if (value.empty()) {
-                throw std::invalid_argument{std::string{name} + " cannot be empty"};
-            }
+    namespace utils
+    {
+        inline void validate_required_string(std::string_view name, const std::string& value)
+        {
+            if (value.empty())
+                throw std::invalid_argument{ std::string{ name } + " cannot be empty" };
 
             bool has_non_whitespace = false;
-            for (const char ch : value) {
-                if (!std::isspace(static_cast<unsigned char>(ch))) {
+            for (const char ch : value) 
+            {
+                if (!std::isspace(static_cast<unsigned char>(ch))) 
+                {
                     has_non_whitespace = true;
                     break;
                 }
             }
 
-            if (!has_non_whitespace) {
-                throw std::invalid_argument{std::string{name} + " cannot be empty or whitespace"};
-            }
+            if (!has_non_whitespace)
+                throw std::invalid_argument{ std::string{ name } + " cannot be empty or whitespace" };
         }
 
-        inline void validate_optional_non_whitespace_string(std::string_view name, const std::string& value) {
-            if (!value.empty()) {
-                validate_required_string(name, value);
-            }
+        inline void validate_optional_non_whitespace_string(std::string_view name, const std::string& value)
+        {
+            if (!value.empty()) validate_required_string(name, value);
         }
     }
 
@@ -282,8 +285,7 @@ namespace xtd
         bool use_colors = true;
         bool flush_on_write = true;
 
-        void validate() const {
-        }
+        void validate() const {}
     };
 
     struct file_sink_opts {
@@ -297,37 +299,28 @@ namespace xtd
         }
     };
 
-}
-
-// =============================================================================
-// log_sink (console / file descriptor)
-// =============================================================================
-
-namespace xtd_logging_tests {
-    struct LoggingTests;
-}
-
-namespace xtd 
-{
+    // =============================================================================
+    // log_sink (console / file descriptor)
+    // =============================================================================
 
     class log_sink {
     private:
         log_sink_opts m_opts;
         bool m_own_channel;
 
-        static constexpr std::array<std::string_view, 6> plain_level_strings {
+        static constexpr std::array<std::string_view, 6> plain_level_strings{
             "TRACE", "DEBUG", "INFO.",
             "WARN.", "ERROR", "FATAL"
         };
 
-        static constexpr std::array<std::string_view, 6> colored_level_strings {
+        static constexpr std::array<std::string_view, 6> colored_level_strings{
             "\033[90mTRACE\033[0m", "\033[36mDEBUG\033[0m", "\033[32mINFO.\033[0m",
             "\033[33mWARN.\033[0m", "\033[31mERROR\033[0m", "\033[35mFATAL\033[0m"
         };
 
     public:
         friend struct xtd_logging_tests::LoggingTests;
-        
+
         explicit log_sink(const log_sink_opts& opts, bool own_channel = false)
             : m_opts(opts)
             , m_own_channel(own_channel)
@@ -377,7 +370,8 @@ namespace xtd
                     ex_info.type,
                     ex_info.message
                 ));
-            } else {
+            }
+            else {
                 static constexpr std::string_view log_format = "[{}.{:06}{}] {} <{}:{}> {}\n";
                 write_to_output(std::format(log_format,
                     fmtd_dt_tm, us, tz,
@@ -398,14 +392,10 @@ namespace xtd
             }
         }
     };
-}
 
-// =============================================================================
-// file_sink
-// =============================================================================
-
-namespace xtd 
-{
+    // =============================================================================
+    // file_sink
+    // =============================================================================
 
     class file_sink : public log_sink {
     private:
@@ -418,8 +408,8 @@ namespace xtd
                 .use_local_time = opts.use_local_time,
                 .use_colors = false,
                 .flush_on_write = opts.flush_on_write,
-            })
-            , m_file_path(opts.file_path)
+                })
+                , m_file_path(opts.file_path)
         {
             opts.validate();
             open_file();
@@ -438,7 +428,7 @@ namespace xtd
 
     private:
         void open_file() {
-            std::filesystem::path path{m_file_path};
+            std::filesystem::path path{ m_file_path };
             std::filesystem::path parent_path = path.parent_path();
             if (!parent_path.empty() && !std::filesystem::exists(parent_path)) {
                 std::filesystem::create_directories(parent_path);
@@ -446,30 +436,25 @@ namespace xtd
 
             const platform::file_descriptor fd = platform::fd_open_for_write(m_file_path);
             if (fd == platform::invalid_file_descriptor) {
-                throw std::runtime_error{"failed to open log file: " + m_file_path};
+                throw std::runtime_error{ "failed to open log file: " + m_file_path };
             }
 
             m_fd = fd;
         }
     };
 
-}
-
-// =============================================================================
-// logger and LOG_* macros
-// =============================================================================
-
-namespace xtd {
+    // =============================================================================
+    // logger and LOG_* macros
+    // =============================================================================
 
     class logger {
     public:
         logger()
             : m_channel{}
-            , m_writer{m_channel}
+            , m_writer{ m_channel }
             , m_sinks{}
-            , m_worker{std::jthread{process_logs, std::ref(m_channel), std::ref(m_sinks)}}
-        {
-        }
+            , m_worker{ std::jthread{ process_logs, std::ref(m_channel), std::ref(m_sinks) } }
+        {}
 
         ~logger() {
             m_writer.complete();
@@ -491,7 +476,8 @@ namespace xtd {
             std::unique_ptr<T> sink = std::make_unique<T>(std::forward<Args>(args)...);
             if (sink->own_channel()) {
                 m_own_channel_sinks.push_back(std::move(sink));
-            } else {
+            }
+            else {
                 m_sinks.push_back(std::move(sink));
             }
         }
@@ -500,13 +486,13 @@ namespace xtd {
         void log(std::optional<exception_info>&& ex, std::source_location&& location, log_level level, std::format_string<Args...> format, Args&&... args) {
             // Create a log message and push it to the channel for processing by the sinks.
             std::shared_ptr<log_message_impl<Args...>> message = std::make_shared<log_message_impl<Args...>>(
-                std::forward<std::optional<exception_info>>(ex), 
-                std::forward<std::source_location>(location), 
-                level, 
-                format, 
+                std::forward<std::optional<exception_info>>(ex),
+                std::forward<std::source_location>(location),
+                level,
+                format,
                 std::forward<Args>(args)...
             );
-            
+
             for (const auto& sink : m_own_channel_sinks) {
                 // Push a copy of the message to each sink that owns its own channel.
                 sink->write(message);
@@ -525,7 +511,7 @@ namespace xtd {
         std::jthread m_worker;
 
         static void process_logs(xtd::channel<std::shared_ptr<log_message>>& channel, std::vector<std::unique_ptr<log_sink>>& sinks) {
-            xtd::channel_reader<std::shared_ptr<log_message>> reader{channel};
+            xtd::channel_reader<std::shared_ptr<log_message>> reader{ channel };
 
             for (const auto& message : reader.read_all()) {
                 for (const auto& sink : sinks) {
@@ -535,57 +521,53 @@ namespace xtd {
         }
     };
 
-    #define LOG(level, format, ...) \
+#define LOG(level, format, ...) \
         logger::instance().log( \
             std::nullopt, std::source_location::current(), level, format __VA_OPT__(,) __VA_ARGS__ \
         )
 
-    #define LOG_EX(ex, level, format, ...) \
+#define LOG_EX(ex, level, format, ...) \
         logger::instance().log( \
             std::make_optional(xtd::exception_info{ex}), std::source_location::current(), level, format __VA_OPT__(,) __VA_ARGS__ \
         )
 
-    #define LOG_TRACE(...) \
+#define LOG_TRACE(...) \
         LOG(xtd::log_level::trace, __VA_ARGS__)
 
-    #define LOG_DEBUG(...) \
+#define LOG_DEBUG(...) \
         LOG(xtd::log_level::debug, __VA_ARGS__)
 
-    #define LOG_INFO(...) \
+#define LOG_INFO(...) \
         LOG(xtd::log_level::information, __VA_ARGS__)
 
-    #define LOG_WARN(...) \
+#define LOG_WARN(...) \
         LOG(xtd::log_level::warning, __VA_ARGS__)
 
-    #define LOG_WARN_EX(ex, ...) \
+#define LOG_WARN_EX(ex, ...) \
         LOG_EX(ex, xtd::log_level::warning, __VA_ARGS__)
 
-    #define LOG_ERROR(...) \
+#define LOG_ERROR(...) \
         LOG(xtd::log_level::error, __VA_ARGS__)
 
-    #define LOG_ERROR_EX(ex, ...) \
+#define LOG_ERROR_EX(ex, ...) \
         LOG_EX(ex, xtd::log_level::error, __VA_ARGS__)
 
-    #define LOG_FATAL(...) \
+#define LOG_FATAL(...) \
         LOG(xtd::log_level::critical, __VA_ARGS__)
 
-    #define LOG_FATAL_EX(ex, ...) \
+#define LOG_FATAL_EX(ex, ...) \
         LOG_EX(ex, xtd::log_level::critical, __VA_ARGS__)
 
-}
+    // #############################################################################
+    //
+    //   OpenTelemetry sink
+    //
+    // #############################################################################
 
-// #############################################################################
-//
-//   OpenTelemetry sink
-//
-// #############################################################################
+    // =============================================================================
+    // Options
+    // =============================================================================
 
-// =============================================================================
-// Options
-// =============================================================================
-
-namespace xtd
-{
     struct otel_sink_opts {
         log_level min_log_level = log_level::information;
         std::string endpoint;
@@ -609,136 +591,131 @@ namespace xtd
             utils::validate_optional_non_whitespace_string("auth_token", auth_token);
 
             if (batch_size == 0) {
-                throw std::invalid_argument{"batch_size must be greater than zero"};
+                throw std::invalid_argument{ "batch_size must be greater than zero" };
             }
         }
     };
-} // namespace xtd
 
-// =============================================================================
-// Transport interface
-// =============================================================================
+    // =============================================================================
+    // Transport interface
+    // =============================================================================
 
-namespace xtd {
+    struct otel_transport_base {
+        std::string m_host;
+        std::string m_path;
+        std::string m_request_prefix;
+        bool m_ipv6 = false;
+        int m_port = 80;
 
-struct otel_transport_base {
-    std::string m_host;
-    std::string m_path;
-    std::string m_request_prefix;
-    bool m_ipv6 = false;
-    int m_port = 80;
-
-    virtual ~otel_transport_base() = default;
-    virtual void send(std::string_view json_body) const = 0;
-};
-
-} // namespace xtd
-
-// =============================================================================
-// OTLP JSON serializer
-// =============================================================================
-
-namespace xtd::otel_serializer {
-
-static constexpr std::array<std::string_view, 6> severity_texts {
-    "TRACE", "DEBUG", "INFO", "WARN", "ERROR", "FATAL"
-};
-
-static std::string escape_json(std::string_view value)
-{
-    std::string result;
-    result.reserve(value.size());
-
-    for (const char c : value) {
-        switch (c) {
-            case '"':  result += "\\\""; break;
-            case '\\': result += "\\\\"; break;
-            case '\b': result += "\\b";  break;
-            case '\f': result += "\\f";  break;
-            case '\n': result += "\\n";  break;
-            case '\r': result += "\\r";  break;
-            case '\t': result += "\\t";  break;
-
-            default:
-                if (static_cast<unsigned char>(c) < 0x20) {
-                    result += std::format(
-                        "\\u{:04x}",
-                        static_cast<unsigned char>(c));
-                }
-                else {
-                    result += c;
-                }
-        }
-    }
-
-    return result;
-}
-
-inline static std::string serialize_record(const log_message& message)
-{
-    const auto level = static_cast<std::size_t>(message.level());
-
-    const auto time_nanos =
-        std::chrono::duration_cast<std::chrono::nanoseconds>(
-            message.timestamp().time_since_epoch()).count();
-
-    std::string json = std::format(
-        "{{"
-            "\"timeUnixNano\":\"{}\","
-            "\"severityNumber\":{},"
-            "\"severityText\":\"{}\","
-            "\"body\":{{\"stringValue\":\"{}\"}},"
-            "\"attributes\":[",
-        time_nanos,
-        1 + level * 4,
-        severity_texts[level],
-        escape_json(message.get_formatted_message()));
-
-    bool first = true;
-
-    const auto attribute = [&](std::string_view key, std::string_view value) {
-        if (!first) json += ',';
-        first = false;
-        json += std::format("{{\"key\":\"{}\",\"value\":{}}}", key, value);
-    };
-    const auto string_attribute = [&](std::string_view key, std::string_view value) {
-        attribute(key, std::format("{{\"stringValue\":\"{}\"}}", escape_json(value)));
+        virtual ~otel_transport_base() = default;
+        virtual void send(std::string_view json_body) const = 0;
     };
 
-    string_attribute("log.format", message.format());
+    // =============================================================================
+    // OTLP JSON serializer
+    // =============================================================================
 
-    const auto args = message.get_formatted_args();
+    namespace otel_serializer {
 
-    if (!args.empty()) {
-        std::string values;
+        static constexpr std::array<std::string_view, 6> severity_texts{
+            "TRACE", "DEBUG", "INFO", "WARN", "ERROR", "FATAL"
+        };
 
-        for (std::size_t i = 0; i < args.size(); ++i) {
-            if (i) values += ',';
+        static std::string escape_json(std::string_view value)
+        {
+            std::string result;
+            result.reserve(value.size());
 
-            values += std::format("{{\"key\":\"arg{}\",\"value\":{{\"stringValue\":\"{}\"}}}}",
-                i, escape_json(args[i]));
+            for (const char c : value) {
+                switch (c) {
+                case '"':  result += "\\\""; break;
+                case '\\': result += "\\\\"; break;
+                case '\b': result += "\\b";  break;
+                case '\f': result += "\\f";  break;
+                case '\n': result += "\\n";  break;
+                case '\r': result += "\\r";  break;
+                case '\t': result += "\\t";  break;
+
+                default:
+                    if (static_cast<unsigned char>(c) < 0x20) {
+                        result += std::format(
+                            "\\u{:04x}",
+                            static_cast<unsigned char>(c));
+                    }
+                    else {
+                        result += c;
+                    }
+                }
+            }
+
+            return result;
         }
 
-        attribute("log.args",
-            std::format("{{\"kvlistValue\":{{\"values\":[{}]}}}}", values));
-    }
+        inline static std::string serialize_record(const log_message& message)
+        {
+            const auto level = static_cast<std::size_t>(message.level());
 
-    const std::source_location& location = message.location();
-    string_attribute("code.file.path", std::format("{}:{}", location.file_name(), location.line()));
-    string_attribute("code.function.name", location.function_name());
+            const auto time_nanos =
+                std::chrono::duration_cast<std::chrono::nanoseconds>(
+                    message.timestamp().time_since_epoch()).count();
 
-    if (message.has_exception()) {
-        const exception_info& ex = message.exception();
-        string_attribute("exception.type", ex.type);
-        string_attribute("exception.message", ex.message);
-    }
+            std::string json = std::format(
+                "{{"
+                "\"timeUnixNano\":\"{}\","
+                "\"severityNumber\":{},"
+                "\"severityText\":\"{}\","
+                "\"body\":{{\"stringValue\":\"{}\"}},"
+                "\"attributes\":[",
+                time_nanos,
+                1 + level * 4,
+                severity_texts[level],
+                escape_json(message.get_formatted_message()));
 
-    json += "]}";
+            bool first = true;
 
-    return json;
-}
+            const auto attribute = [&](std::string_view key, std::string_view value) {
+                if (!first) json += ',';
+                first = false;
+                json += std::format("{{\"key\":\"{}\",\"value\":{}}}", key, value);
+                };
+            const auto string_attribute = [&](std::string_view key, std::string_view value) {
+                attribute(key, std::format("{{\"stringValue\":\"{}\"}}", escape_json(value)));
+                };
 
-} // namespace otel_serializer
+            string_attribute("log.format", message.format());
+
+            const auto args = message.get_formatted_args();
+
+            if (!args.empty()) {
+                std::string values;
+
+                for (std::size_t i = 0; i < args.size(); ++i) {
+                    if (i) values += ',';
+
+                    values += std::format("{{\"key\":\"arg{}\",\"value\":{{\"stringValue\":\"{}\"}}}}",
+                        i, escape_json(args[i]));
+                }
+
+                attribute("log.args",
+                    std::format("{{\"kvlistValue\":{{\"values\":[{}]}}}}", values));
+            }
+
+            const std::source_location& location = message.location();
+            string_attribute("code.file.path", std::format("{}:{}", location.file_name(), location.line()));
+            string_attribute("code.function.name", location.function_name());
+
+            if (message.has_exception()) {
+                const exception_info& ex = message.exception();
+                string_attribute("exception.type", ex.type);
+                string_attribute("exception.message", ex.message);
+            }
+
+            json += "]}";
+
+            return json;
+        }
+
+    } // namespace otel_serializer
 
 #ifdef XTD_OTEL_TRANSPORT_CURL
 
@@ -746,159 +723,155 @@ inline static std::string serialize_record(const log_message& message)
 // libcurl transport
 // =============================================================================
 
-namespace xtd {
+    struct otel_curl_transport : otel_transport_base {
+        CURL* m_curl = nullptr;
+        curl_slist* m_headers = nullptr;
 
-struct otel_curl_transport : otel_transport_base {
-    CURL*       m_curl    = nullptr;
-    curl_slist* m_headers = nullptr;
-
-    explicit otel_curl_transport(const otel_sink_opts& opts)
-    {
-        m_curl = curl_easy_init();
-        if (!m_curl) {
-            throw std::runtime_error{"curl_easy_init failed"};
-        }
-
-        auto append_header = [this](const char* header) {
-            curl_slist* result = curl_slist_append(m_headers, header);
-            if (!result) {
-                throw std::runtime_error{"curl_slist_append failed"};
+        explicit otel_curl_transport(const otel_sink_opts& opts)
+        {
+            m_curl = curl_easy_init();
+            if (!m_curl) {
+                throw std::runtime_error{ "curl_easy_init failed" };
             }
 
-            m_headers = result;
-        };
+            auto append_header = [this](const char* header) {
+                curl_slist* result = curl_slist_append(m_headers, header);
+                if (!result) {
+                    throw std::runtime_error{ "curl_slist_append failed" };
+                }
 
-        try {
-            append_header("Content-Type: application/json");
+                m_headers = result;
+                };
 
-            if (!opts.auth_token.empty()) {
-                const std::string auth = std::format("Authorization: {}", opts.auth_token);
-                append_header(auth.c_str());
+            try {
+                append_header("Content-Type: application/json");
+
+                if (!opts.auth_token.empty()) {
+                    const std::string auth = std::format("Authorization: {}", opts.auth_token);
+                    append_header(auth.c_str());
+                }
+
+                const std::string stream = std::format("stream-name: {}", opts.service_namespace);
+                append_header(stream.c_str());
+
+                check_setopt(curl_easy_setopt(m_curl, CURLOPT_URL, opts.endpoint.c_str()), "CURLOPT_URL");
+                check_setopt(curl_easy_setopt(m_curl, CURLOPT_HTTPHEADER, m_headers), "CURLOPT_HTTPHEADER");
+                check_setopt(curl_easy_setopt(m_curl, CURLOPT_POST, 1L), "CURLOPT_POST");
+                check_setopt(curl_easy_setopt(m_curl, CURLOPT_WRITEFUNCTION, &discard_response), "CURLOPT_WRITEFUNCTION");
+
+                // Avoid signal-based behavior when used from worker threads.
+                check_setopt(curl_easy_setopt(m_curl, CURLOPT_NOSIGNAL, 1L), "CURLOPT_NOSIGNAL");
+                check_setopt(curl_easy_setopt(m_curl, CURLOPT_CONNECTTIMEOUT_MS, 1000L), "CURLOPT_CONNECTTIMEOUT_MS");
+                check_setopt(curl_easy_setopt(m_curl, CURLOPT_TIMEOUT_MS, 3000L), "CURLOPT_TIMEOUT_MS");
             }
+            catch (...) {
+                if (m_curl) {
+                    curl_easy_cleanup(m_curl);
+                    m_curl = nullptr;
+                }
 
-            const std::string stream = std::format("stream-name: {}", opts.service_namespace);
-            append_header(stream.c_str());
+                if (m_headers) {
+                    curl_slist_free_all(m_headers);
+                    m_headers = nullptr;
+                }
 
-            check_setopt(curl_easy_setopt(m_curl, CURLOPT_URL, opts.endpoint.c_str()), "CURLOPT_URL");
-            check_setopt(curl_easy_setopt(m_curl, CURLOPT_HTTPHEADER, m_headers), "CURLOPT_HTTPHEADER");
-            check_setopt(curl_easy_setopt(m_curl, CURLOPT_POST, 1L), "CURLOPT_POST");
-            check_setopt(curl_easy_setopt(m_curl, CURLOPT_WRITEFUNCTION, &discard_response), "CURLOPT_WRITEFUNCTION");
-
-            // Avoid signal-based behavior when used from worker threads.
-            check_setopt(curl_easy_setopt(m_curl, CURLOPT_NOSIGNAL, 1L), "CURLOPT_NOSIGNAL");
-            check_setopt(curl_easy_setopt(m_curl, CURLOPT_CONNECTTIMEOUT_MS, 1000L), "CURLOPT_CONNECTTIMEOUT_MS");
-            check_setopt(curl_easy_setopt(m_curl, CURLOPT_TIMEOUT_MS, 3000L), "CURLOPT_TIMEOUT_MS");
+                throw;
+            }
         }
-        catch (...) {
+
+        ~otel_curl_transport()
+        {
             if (m_curl) {
                 curl_easy_cleanup(m_curl);
-                m_curl = nullptr;
             }
 
             if (m_headers) {
                 curl_slist_free_all(m_headers);
-                m_headers = nullptr;
+            }
+        }
+
+        otel_curl_transport(const otel_curl_transport&) = delete;
+        otel_curl_transport& operator=(const otel_curl_transport&) = delete;
+
+        void send(std::string_view json_body) const override
+        {
+#ifdef OTEL_DEBUG_TRANSPORT
+            std::println("-> Request: {}", json_body);
+
+            std::string response;
+
+            if (curl_easy_setopt(m_curl, CURLOPT_WRITEFUNCTION, &write_response) != CURLE_OK) {
+                std::println("<- Response [Error: failed to set write callback]");
+                return;
             }
 
-            throw;
-        }
-    }
-
-    ~otel_curl_transport()
-    {
-        if (m_curl) {
-            curl_easy_cleanup(m_curl);
-        }
-
-        if (m_headers) {
-            curl_slist_free_all(m_headers);
-        }
-    }
-
-    otel_curl_transport(const otel_curl_transport&)            = delete;
-    otel_curl_transport& operator=(const otel_curl_transport&) = delete;
-
-    void send(std::string_view json_body) const override
-    {
-#ifdef OTEL_DEBUG_TRANSPORT
-        std::println("-> Request: {}", json_body);
-
-        std::string response;
-
-        if (curl_easy_setopt(m_curl, CURLOPT_WRITEFUNCTION, &write_response) != CURLE_OK) {
-            std::println("<- Response [Error: failed to set write callback]");
-            return;
-        }
-
-        if (curl_easy_setopt(m_curl, CURLOPT_WRITEDATA, &response) != CURLE_OK) {
-            std::println("<- Response [Error: failed to set response buffer]");
-            return;
-        }
+            if (curl_easy_setopt(m_curl, CURLOPT_WRITEDATA, &response) != CURLE_OK) {
+                std::println("<- Response [Error: failed to set response buffer]");
+                return;
+            }
 #endif
 
-        if (curl_easy_setopt(m_curl, CURLOPT_POSTFIELDS, json_body.data()) != CURLE_OK) {
+            if (curl_easy_setopt(m_curl, CURLOPT_POSTFIELDS, json_body.data()) != CURLE_OK) {
 #ifdef OTEL_DEBUG_TRANSPORT
-            std::println("<- Response [Error: failed to set request body]");
+                std::println("<- Response [Error: failed to set request body]");
 #endif
-            return;
-        }
+                return;
+            }
 
-        if (curl_easy_setopt(
+            if (curl_easy_setopt(
                 m_curl,
                 CURLOPT_POSTFIELDSIZE_LARGE,
                 static_cast<curl_off_t>(json_body.size())) != CURLE_OK) {
 #ifdef OTEL_DEBUG_TRANSPORT
-            std::println("<- Response [Error: failed to set request body size]");
+                std::println("<- Response [Error: failed to set request body size]");
 #endif
-            return;
-        }
+                return;
+            }
 
-        const CURLcode result = curl_easy_perform(m_curl);
+            const CURLcode result = curl_easy_perform(m_curl);
 
 #ifdef OTEL_DEBUG_TRANSPORT
-        if (result != CURLE_OK) {
-            std::println("<- Response [Error: {}]", curl_easy_strerror(result));
-            return;
-        }
+            if (result != CURLE_OK) {
+                std::println("<- Response [Error: {}]", curl_easy_strerror(result));
+                return;
+            }
 
-        long status_code = 0;
-        curl_easy_getinfo(m_curl, CURLINFO_RESPONSE_CODE, &status_code);
+            long status_code = 0;
+            curl_easy_getinfo(m_curl, CURLINFO_RESPONSE_CODE, &status_code);
 
-        std::println("<- Response [StatusCode={}] -> {}", status_code, response);
+            std::println("<- Response [StatusCode={}] -> {}", status_code, response);
 #else
-        (void)result;
+            (void)result;
 #endif
-    }
-
-private:
-    static void check_setopt(CURLcode result, std::string_view option)
-    {
-        if (result != CURLE_OK) {
-            throw std::runtime_error{
-                std::format("{} failed: {}", option, curl_easy_strerror(result))
-            };
         }
-    }
 
-    static size_t discard_response(char*, size_t size, size_t count, void*)
-    {
-        return size * count;
-    }
+    private:
+        static void check_setopt(CURLcode result, std::string_view option)
+        {
+            if (result != CURLE_OK) {
+                throw std::runtime_error{
+                    std::format("{} failed: {}", option, curl_easy_strerror(result))
+                };
+            }
+        }
+
+        static size_t discard_response(char*, size_t size, size_t count, void*)
+        {
+            return size * count;
+        }
 
 #ifdef OTEL_DEBUG_TRANSPORT
-    static size_t write_response(char* data, size_t size, size_t count, void* user_data)
-    {
-        const size_t data_size = size * count;
+        static size_t write_response(char* data, size_t size, size_t count, void* user_data)
+        {
+            const size_t data_size = size * count;
 
-        auto& response = *static_cast<std::string*>(user_data);
-        response.append(data, data_size);
+            auto& response = *static_cast<std::string*>(user_data);
+            response.append(data, data_size);
 
-        return data_size;
-    }
+            return data_size;
+        }
 #endif
-};
-
-} // namespace xtd
+    };
 
 #else // XTD_OTEL_TRANSPORT_NATIVE
 
@@ -906,278 +879,272 @@ private:
 // Native socket transport (http only)
 // =============================================================================
 
-namespace xtd {
+    struct otel_native_transport : otel_transport_base {
 
-struct otel_native_transport : otel_transport_base {
-
-    static constexpr std::chrono::milliseconds connect_timeout{1000};
-    static constexpr std::chrono::milliseconds io_timeout{3000};
+        static constexpr std::chrono::milliseconds connect_timeout{ 1000 };
+        static constexpr std::chrono::milliseconds io_timeout{ 3000 };
 
 #ifdef XTD_PLATFORM_WINDOWS
-    // The transport can outlive the process-wide socket runtime during static destruction.
-    platform::detail::winsock_runtime m_socket_runtime;
+        // The transport can outlive the process-wide socket runtime during static destruction.
+        platform::detail::winsock_runtime m_socket_runtime;
 #endif
 
-    explicit otel_native_transport(const otel_sink_opts& opts)
-    {
+        explicit otel_native_transport(const otel_sink_opts& opts)
+        {
 #ifdef XTD_PLATFORM_WINDOWS
-        if (m_socket_runtime.result() != 0) {
-            throw std::system_error{m_socket_runtime.result(), std::system_category(), "WSAStartup failed"};
-        }
+            if (m_socket_runtime.result() != 0) {
+                throw std::system_error{ m_socket_runtime.result(), std::system_category(), "WSAStartup failed" };
+            }
 #endif
-        parse_endpoint(opts.endpoint);
-        build_request_prefix(opts);
-    }
-
-    static std::string host_header_for(std::string_view host, bool is_ipv6, int port)
-    {
-        return is_ipv6
-            ? std::format("[{}]:{}", host, port)
-            : std::format("{}:{}", host, port);
-    }
-
-    void build_request_prefix(const otel_sink_opts& opts)
-    {
-        const std::string host_header = host_header_for(m_host, m_ipv6, m_port);
-
-        std::string request_prefix = std::format(
-            "POST {} HTTP/1.1\r\n"
-            "Host: {}\r\n",
-            m_path, host_header);
-
-        if (!opts.auth_token.empty()) {
-            request_prefix += std::format("Authorization: {}\r\n", opts.auth_token);
+            parse_endpoint(opts.endpoint);
+            build_request_prefix(opts);
         }
 
-        request_prefix += std::format("stream-name: {}\r\n", opts.service_namespace);
-        request_prefix +=
-            "Content-Type: application/json\r\n"
-            "Connection: close\r\n";
-
-        m_request_prefix = std::move(request_prefix);
-    }
-
-    void send(std::string_view json_body) const override
-    {
-        const std::string content_length = std::format("Content-Length: {}\r\n\r\n", json_body.size());
-
-#ifdef OTEL_DEBUG_TRANSPORT
-        std::string request;
-        request.reserve(m_request_prefix.size() + content_length.size() + json_body.size());
-        request += m_request_prefix;
-        request += content_length;
-        request += json_body;
-        std::println("-> Request: {}", request);
-#endif
-
-        const platform::socket_handle socket = connect_to_host();
-
-        if (!platform::is_valid_socket(socket)) {
-#ifdef OTEL_DEBUG_TRANSPORT
-            std::println("<- Response [Error: failed to connect to {}:{}]", m_host, m_port);
-#endif
-            return;
+        static std::string host_header_for(std::string_view host, bool is_ipv6, int port)
+        {
+            return is_ipv6
+                ? std::format("[{}]:{}", host, port)
+                : std::format("{}:{}", host, port);
         }
 
-        if (!platform::socket_send_all(socket, m_request_prefix)
-            || !platform::socket_send_all(socket, content_length)
-            || !platform::socket_send_all(socket, json_body)) {
+        void build_request_prefix(const otel_sink_opts& opts)
+        {
+            const std::string host_header = host_header_for(m_host, m_ipv6, m_port);
+
+            std::string request_prefix = std::format(
+                "POST {} HTTP/1.1\r\n"
+                "Host: {}\r\n",
+                m_path, host_header);
+
+            if (!opts.auth_token.empty()) {
+                request_prefix += std::format("Authorization: {}\r\n", opts.auth_token);
+            }
+
+            request_prefix += std::format("stream-name: {}\r\n", opts.service_namespace);
+            request_prefix +=
+                "Content-Type: application/json\r\n"
+                "Connection: close\r\n";
+
+            m_request_prefix = std::move(request_prefix);
+        }
+
+        void send(std::string_view json_body) const override
+        {
+            const std::string content_length = std::format("Content-Length: {}\r\n\r\n", json_body.size());
+
 #ifdef OTEL_DEBUG_TRANSPORT
-            std::println("<- Response [Error: send failed]");
+            std::string request;
+            request.reserve(m_request_prefix.size() + content_length.size() + json_body.size());
+            request += m_request_prefix;
+            request += content_length;
+            request += json_body;
+            std::println("-> Request: {}", request);
+#endif
+
+            const platform::socket_handle socket = connect_to_host();
+
+            if (!platform::is_valid_socket(socket)) {
+#ifdef OTEL_DEBUG_TRANSPORT
+                std::println("<- Response [Error: failed to connect to {}:{}]", m_host, m_port);
+#endif
+                return;
+            }
+
+            if (!platform::socket_send_all(socket, m_request_prefix)
+                || !platform::socket_send_all(socket, content_length)
+                || !platform::socket_send_all(socket, json_body)) {
+#ifdef OTEL_DEBUG_TRANSPORT
+                std::println("<- Response [Error: send failed]");
+#endif
+                (void)platform::close_socket(socket);
+                return;
+            }
+
+#ifdef OTEL_DEBUG_TRANSPORT
+            const std::string response = read_response(socket);
+            std::println("<- Response [StatusCode={}] -> {}", parse_status_code(response), response);
+#else
+            discard_response(socket);
 #endif
             (void)platform::close_socket(socket);
-            return;
         }
 
-#ifdef OTEL_DEBUG_TRANSPORT
-        const std::string response = read_response(socket);
-        std::println("<- Response [StatusCode={}] -> {}", parse_status_code(response), response);
-#else
-        discard_response(socket);
-#endif
-        (void)platform::close_socket(socket);
-    }
+    private:
+        void parse_endpoint(std::string endpoint)
+        {
+            constexpr std::string_view http_prefix = "http://";
+            constexpr std::string_view https_prefix = "https://";
 
-private:
-    void parse_endpoint(std::string endpoint)
-    {
-        constexpr std::string_view http_prefix = "http://";
-        constexpr std::string_view https_prefix = "https://";
+            if (endpoint.starts_with(https_prefix)) {
+                throw std::invalid_argument{ "https is not supported by this transport" };
+            }
 
-        if (endpoint.starts_with(https_prefix)) {
-            throw std::invalid_argument{"https is not supported by this transport"};
-        }
+            if (endpoint.starts_with(http_prefix)) {
+                endpoint.erase(0, http_prefix.size());
+            }
 
-        if (endpoint.starts_with(http_prefix)) {
-            endpoint.erase(0, http_prefix.size());
-        }
+            const std::size_t slash = endpoint.find('/');
 
-        const std::size_t slash = endpoint.find('/');
-
-        const std::string authority =
-            slash == std::string::npos
+            const std::string authority =
+                slash == std::string::npos
                 ? endpoint
                 : endpoint.substr(0, slash);
 
-        m_path =
-            slash == std::string::npos
+            m_path =
+                slash == std::string::npos
                 ? "/"
                 : endpoint.substr(slash);
 
-        if (authority.empty()) {
-            throw std::invalid_argument{"invalid endpoint host"};
-        }
-
-        if (authority.front() == '[') {
-            m_ipv6 = true;
-
-            const std::size_t closing_bracket = authority.find(']');
-
-            if (closing_bracket == std::string::npos) {
-                throw std::invalid_argument{"invalid endpoint host"};
+            if (authority.empty()) {
+                throw std::invalid_argument{ "invalid endpoint host" };
             }
 
-            m_host = authority.substr(1, closing_bracket - 1);
+            if (authority.front() == '[') {
+                m_ipv6 = true;
 
-            if (closing_bracket + 1 < authority.size()) {
-                if (authority[closing_bracket + 1] != ':') {
-                    throw std::invalid_argument{"invalid endpoint"};
+                const std::size_t closing_bracket = authority.find(']');
+
+                if (closing_bracket == std::string::npos) {
+                    throw std::invalid_argument{ "invalid endpoint host" };
                 }
 
-                m_port = parse_port(authority.substr(closing_bracket + 2));
-            }
-        }
-        else {
-            const std::size_t colon = authority.rfind(':');
+                m_host = authority.substr(1, closing_bracket - 1);
 
-            if (colon == std::string::npos) {
-                m_host = authority;
+                if (closing_bracket + 1 < authority.size()) {
+                    if (authority[closing_bracket + 1] != ':') {
+                        throw std::invalid_argument{ "invalid endpoint" };
+                    }
+
+                    m_port = parse_port(authority.substr(closing_bracket + 2));
+                }
             }
             else {
-                m_host = authority.substr(0, colon);
-                m_port = parse_port(authority.substr(colon + 1));
+                const std::size_t colon = authority.rfind(':');
+
+                if (colon == std::string::npos) {
+                    m_host = authority;
+                }
+                else {
+                    m_host = authority.substr(0, colon);
+                    m_port = parse_port(authority.substr(colon + 1));
+                }
+            }
+
+            if (m_host.empty()) {
+                throw std::invalid_argument{ "invalid endpoint host" };
             }
         }
 
-        if (m_host.empty()) {
-            throw std::invalid_argument{"invalid endpoint host"};
-        }
-    }
+        [[nodiscard]]
+        static int parse_port(const std::string& value)
+        {
+            if (value.empty()) {
+                throw std::invalid_argument{ "invalid endpoint port" };
+            }
 
-    [[nodiscard]]
-    static int parse_port(const std::string& value)
-    {
-        if (value.empty()) {
-            throw std::invalid_argument{"invalid endpoint port"};
-        }
+            std::size_t parsed = 0;
+            const int port = std::stoi(value, &parsed);
 
-        std::size_t parsed = 0;
-        const int port = std::stoi(value, &parsed);
+            if (parsed != value.size() || port <= 0 || port > 65535) {
+                throw std::invalid_argument{ "invalid endpoint port" };
+            }
 
-        if (parsed != value.size() || port <= 0 || port > 65535) {
-            throw std::invalid_argument{"invalid endpoint port"};
+            return port;
         }
 
-        return port;
-    }
+        // Resolves the endpoint and returns a connected, blocking socket (or invalid_socket on failure).
+        [[nodiscard]]
+        platform::socket_handle connect_to_host() const
+        {
+            addrinfo hints{};
+            hints.ai_family = AF_UNSPEC;
+            hints.ai_socktype = SOCK_STREAM;
+            hints.ai_protocol = IPPROTO_TCP;
 
-    // Resolves the endpoint and returns a connected, blocking socket (or invalid_socket on failure).
-    [[nodiscard]]
-    platform::socket_handle connect_to_host() const
-    {
-        addrinfo hints{};
-        hints.ai_family   = AF_UNSPEC;
-        hints.ai_socktype = SOCK_STREAM;
-        hints.ai_protocol = IPPROTO_TCP;
+            addrinfo* addresses = nullptr;
+            const std::string port = std::to_string(m_port);
+            const int gai_result = ::getaddrinfo(m_host.c_str(), port.c_str(), &hints, &addresses);
 
-        addrinfo* addresses = nullptr;
-        const std::string port = std::to_string(m_port);
-        const int gai_result = ::getaddrinfo(m_host.c_str(), port.c_str(), &hints, &addresses);
-
-        if (gai_result != 0) {
+            if (gai_result != 0) {
 #ifdef OTEL_DEBUG_TRANSPORT
-    #ifdef XTD_PLATFORM_WINDOWS
-            std::println("OTEL: getaddrinfo failed: {}", ::gai_strerrorA(gai_result));
-    #else
-            std::println("OTEL: getaddrinfo failed: {}", ::gai_strerror(gai_result));
-    #endif
+#ifdef XTD_PLATFORM_WINDOWS
+                std::println("OTEL: getaddrinfo failed: {}", ::gai_strerrorA(gai_result));
+#else
+                std::println("OTEL: getaddrinfo failed: {}", ::gai_strerror(gai_result));
 #endif
-            return platform::invalid_socket;
-        }
-
-        platform::socket_handle socket = platform::invalid_socket;
-
-        for (const addrinfo* address = addresses; address != nullptr; address = address->ai_next) {
-            socket = platform::detail::open_socket_initialized(address->ai_family, address->ai_socktype, address->ai_protocol);
-
-            if (!platform::is_valid_socket(socket)) {
-                continue;
+#endif
+                return platform::invalid_socket;
             }
 
-            if (!platform::connect_with_timeout(socket, address->ai_addr, address->ai_addrlen, connect_timeout)) {
-                (void)platform::close_socket(socket);
-                socket = platform::invalid_socket;
-                continue;
+            platform::socket_handle socket = platform::invalid_socket;
+
+            for (const addrinfo* address = addresses; address != nullptr; address = address->ai_next) {
+                socket = platform::detail::open_socket_initialized(address->ai_family, address->ai_socktype, address->ai_protocol);
+
+                if (!platform::is_valid_socket(socket)) {
+                    continue;
+                }
+
+                if (!platform::connect_with_timeout(socket, address->ai_addr, address->ai_addrlen, connect_timeout)) {
+                    (void)platform::close_socket(socket);
+                    socket = platform::invalid_socket;
+                    continue;
+                }
+
+                (void)platform::set_io_timeout(socket, io_timeout);
+                break;
             }
 
-            (void)platform::set_io_timeout(socket, io_timeout);
-            break;
+            ::freeaddrinfo(addresses);
+            return socket;
         }
 
-        ::freeaddrinfo(addresses);
-        return socket;
-    }
-
-    static void discard_response(platform::socket_handle socket)
-    {
-        char buffer[4096];
-        while (true) {
-            const platform::socket_io_result received = platform::socket_receive(socket, buffer, sizeof(buffer));
-            if (received > 0) continue;
-            if (received < 0 && platform::is_interrupted(platform::last_socket_error())) continue;
-            break;
+        static void discard_response(platform::socket_handle socket)
+        {
+            char buffer[4096];
+            while (true) {
+                const platform::socket_io_result received = platform::socket_receive(socket, buffer, sizeof(buffer));
+                if (received > 0) continue;
+                if (received < 0 && platform::is_interrupted(platform::last_socket_error())) continue;
+                break;
+            }
         }
-    }
 
 #ifdef OTEL_DEBUG_TRANSPORT
-    static int parse_status_code(std::string_view response)
-    {
-        const auto sp1 = response.find(' ');
-        if (sp1 == std::string_view::npos) return 0;
-        const auto sp2 = response.find_first_of(" \r\n", sp1 + 1);
-        int code = 0;
-        for (char c : response.substr(sp1 + 1, sp2 == std::string_view::npos ? sp2 : sp2 - sp1 - 1)) {
-            if (c < '0' || c > '9') return 0;
-            code = code * 10 + (c - '0');
+        static int parse_status_code(std::string_view response)
+        {
+            const auto sp1 = response.find(' ');
+            if (sp1 == std::string_view::npos) return 0;
+            const auto sp2 = response.find_first_of(" \r\n", sp1 + 1);
+            int code = 0;
+            for (char c : response.substr(sp1 + 1, sp2 == std::string_view::npos ? sp2 : sp2 - sp1 - 1)) {
+                if (c < '0' || c > '9') return 0;
+                code = code * 10 + (c - '0');
+            }
+            return code;
         }
-        return code;
-    }
 
-    static std::string read_response(platform::socket_handle socket)
-    {
-        std::string response;
-        char buffer[4096];
-        while (true) {
-            const platform::socket_io_result received = platform::socket_receive(socket, buffer, sizeof(buffer));
-            if (received > 0) { response.append(buffer, static_cast<std::size_t>(received)); continue; }
-            if (received < 0 && platform::is_interrupted(platform::last_socket_error())) continue;
-            break;
+        static std::string read_response(platform::socket_handle socket)
+        {
+            std::string response;
+            char buffer[4096];
+            while (true) {
+                const platform::socket_io_result received = platform::socket_receive(socket, buffer, sizeof(buffer));
+                if (received > 0) { response.append(buffer, static_cast<std::size_t>(received)); continue; }
+                if (received < 0 && platform::is_interrupted(platform::last_socket_error())) continue;
+                break;
+            }
+            return response;
         }
-        return response;
-    }
 #endif
-};
-
-} // namespace xtd
+    };
 
 #endif // XTD_OTEL_TRANSPORT_CURL
 
-// =============================================================================
-// otel_sink
-// =============================================================================
+    // =============================================================================
+    // otel_sink
+    // =============================================================================
 
-namespace xtd
-{
     namespace detail
     {
 #ifdef XTD_OTEL_TRANSPORT_CURL
@@ -1191,26 +1158,26 @@ namespace xtd
     private:
         static constexpr std::string_view request_header =
             "{{\"resourceLogs\":["
-                "{{\"resource\":{{\"attributes\":["
-                    "{{\"key\":\"service.namespace\",\"value\":{{\"stringValue\":\"{}\"}}}}"
-                    ",{{\"key\":\"service.name\",\"value\":{{\"stringValue\":\"{}\"}}}}"
-                    ",{{\"key\":\"service.version\",\"value\":{{\"stringValue\":\"{}\"}}}}"
-                    ",{{\"key\":\"service.instance.id\",\"value\":{{\"stringValue\":\"{}\"}}}}"
-                    ",{{\"key\":\"host.name\",\"value\":{{\"stringValue\":\"{}\"}}}}"
-                    ",{{\"key\":\"deployment.environment.name\",\"value\":{{\"stringValue\":\"{}\"}}}}"
-                    ",{{\"key\":\"telemetry.sdk.name\",\"value\":{{\"stringValue\":\"xtd.logging\"}}}}"
-                    ",{{\"key\":\"telemetry.sdk.language\",\"value\":{{\"stringValue\":\"cpp\"}}}}"
-                "]}},"
-                "\"scopeLogs\":["
-                    "{{\"scope\":{{\"name\":\"xtd.logging\",\"version\":\"1.0.0\"}},"
-                    "\"logRecords\":[";
+            "{{\"resource\":{{\"attributes\":["
+            "{{\"key\":\"service.namespace\",\"value\":{{\"stringValue\":\"{}\"}}}}"
+            ",{{\"key\":\"service.name\",\"value\":{{\"stringValue\":\"{}\"}}}}"
+            ",{{\"key\":\"service.version\",\"value\":{{\"stringValue\":\"{}\"}}}}"
+            ",{{\"key\":\"service.instance.id\",\"value\":{{\"stringValue\":\"{}\"}}}}"
+            ",{{\"key\":\"host.name\",\"value\":{{\"stringValue\":\"{}\"}}}}"
+            ",{{\"key\":\"deployment.environment.name\",\"value\":{{\"stringValue\":\"{}\"}}}}"
+            ",{{\"key\":\"telemetry.sdk.name\",\"value\":{{\"stringValue\":\"xtd.logging\"}}}}"
+            ",{{\"key\":\"telemetry.sdk.language\",\"value\":{{\"stringValue\":\"cpp\"}}}}"
+            "]}},"
+            "\"scopeLogs\":["
+            "{{\"scope\":{{\"name\":\"xtd.logging\",\"version\":\"1.0.0\"}},"
+            "\"logRecords\":[";
 
         static constexpr std::string_view request_footer = "]}]}]}";
 
         otel_sink_opts m_opts;
         std::string m_hostname;
         std::string m_body;
-        
+
         xtd::channel<std::shared_ptr<log_message>> m_channel;
         xtd::channel_writer<std::shared_ptr<log_message>> m_writer;
         std::unique_ptr<otel_transport_base> m_transport;
@@ -1218,7 +1185,7 @@ namespace xtd
 
         static void process_messages(xtd::channel<std::shared_ptr<log_message>>& channel, otel_sink& sink)
         {
-            xtd::channel_reader<std::shared_ptr<log_message>> reader{channel};
+            xtd::channel_reader<std::shared_ptr<log_message>> reader{ channel };
             const std::size_t batch_size = sink.m_opts.batch_size;
 
             while (auto message = reader.read()) {
@@ -1257,16 +1224,16 @@ namespace xtd
                 .use_structured_log = true,
                 .use_colors = false,
                 .flush_on_write = true,
-            }, true)
-            , m_opts(opts)
-            , m_hostname{platform::hostname()}
-            , m_writer{m_channel}
-            , m_transport{nullptr}
+                }, true)
+                , m_opts(opts)
+            , m_hostname{ platform::hostname() }
+            , m_writer{ m_channel }
+            , m_transport{ nullptr }
             , m_worker{}
         {
             m_opts.validate();
             m_transport = std::make_unique<detail::otel_transport_impl>(opts);
-            m_worker = std::jthread{process_messages, std::ref(m_channel), std::ref(*this)};
+            m_worker = std::jthread{ process_messages, std::ref(m_channel), std::ref(*this) };
         }
 
         ~otel_sink() override
@@ -1286,6 +1253,6 @@ namespace xtd
         }
     };
 
-}
+} // namespace xtd
 
 #endif // XTD_LOGGING_H

@@ -31,44 +31,43 @@ static double bytes_to_mb(const std::size_t bytes)
 
 namespace
 {
-struct consumer {
-private:
-    std::size_t total_bytes_read = 0;
-    xtd::pipe_reader m_reader;
-    std::latch& m_latch;
-    std::jthread reader_task;
+    struct consumer {
+    private:
+        std::size_t total_bytes_read = 0;
+        xtd::pipe_reader m_reader;
+        std::latch& m_latch;
+        std::jthread reader_task;
 
-    void consume() {
-        m_latch.count_down();
-        while (const xtd::read_result result = m_reader.read())
-        {
-            const xtd::segmented_byte_view& buffer = result.buffer();
-            total_bytes_read += buffer.size();
-            m_reader.advance(buffer.end());
+        void consume() {
+            m_latch.count_down();
+            while (const xtd::read_result result = m_reader.read())
+            {
+                const xtd::segmented_byte_view& buffer = result.buffer();
+                total_bytes_read += buffer.size();
+                m_reader.advance(buffer.end());
 
-            if (result.completed()) {
-                break;
+                if (result.completed()) {
+                    break;
+                }
             }
+
+            m_reader.complete();
         }
 
-        m_reader.complete();
-    }
+    public:
+        consumer(xtd::pipeline& pipeline, std::latch& latch)
+            : m_reader(pipeline)
+            , m_latch(latch)
+            , reader_task(&consumer::consume, this)
+        {}
 
-public:
-    consumer(xtd::pipeline& pipeline, std::latch& latch) 
-        : m_reader(pipeline)
-        , m_latch(latch)
-        , reader_task(&consumer::consume, this)
-    {
-    }
-
-    std::size_t get_total_bytes_read() {
-        if (reader_task.joinable()) {
-            reader_task.join();
+        std::size_t get_total_bytes_read() {
+            if (reader_task.joinable()) {
+                reader_task.join();
+            }
+            return total_bytes_read;
         }
-        return total_bytes_read;
-    }
-};
+    };
 }
 
 void benchmark(
@@ -84,7 +83,7 @@ void benchmark(
         write_chunk_size,
         []
         {
-            std::mt19937 generator{std::random_device{}()};
+            std::mt19937 generator{ std::random_device{}() };
             std::uniform_int_distribution<unsigned int> distribution{
                 0,
                 255
@@ -124,7 +123,7 @@ int run_pipelines_benchmark()
     results.clear();
     print_machine_spec();
 
-    static constexpr std::size_t chunks[] {
+    static constexpr std::size_t chunks[]{
         1 * bytes_per_kb, // 1 KB
         2 * bytes_per_kb, // 2 KB
         4 * bytes_per_kb, // 4 KB

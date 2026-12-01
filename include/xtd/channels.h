@@ -25,14 +25,14 @@
 // Workaround for GCC PR 121142 (https://gcc.gnu.org/bugzilla/show_bug.cgi?id=121142):
 // std::generator may trigger a false-positive -Wnull-dereference warning.
 #if defined(__GNUC__) && !defined(__clang__)
-    #pragma GCC diagnostic push
-    #pragma GCC diagnostic ignored "-Wnull-dereference"
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wnull-dereference"
 #endif
 
 #include <generator>
 
 #if defined(__GNUC__) && !defined(__clang__)
-    #pragma GCC diagnostic pop
+#pragma GCC diagnostic pop
 #endif
 
 // =============================================================================
@@ -51,14 +51,11 @@ namespace xtd
         REQUEST_CANCELLED = 1,
         CHANNEL_EMPTY = 2,
     };
-} // namespace xtd
 
 // =============================================================================
 // channel<T>
 // =============================================================================
 
-namespace xtd
-{
     template<typename T>
     class channel_writer;
 
@@ -115,7 +112,7 @@ namespace xtd
             if (!stop_token.stop_requested() && !m_writer_completed && full())
             {
                 ++m_write_waiters;
-                m_not_full.wait(lock, stop_token, can_write_predicate{*this});
+                m_not_full.wait(lock, stop_token, can_write_predicate{ *this });
                 --m_write_waiters;
             }
 
@@ -124,7 +121,7 @@ namespace xtd
 
         template<typename... Args>
         bool emplace(const std::stop_token stop_token, const block_strategy strategy, Args&&... args)
-        requires std::constructible_from<T, Args...>
+            requires std::constructible_from<T, Args...>
         {
             std::unique_lock lock(m_mutex);
 
@@ -172,7 +169,7 @@ namespace xtd
             if (!stop_token.stop_requested() && !m_writer_completed && m_queue.empty())
             {
                 ++m_read_waiters;
-                m_not_empty.wait(lock, stop_token, can_read_predicate{*this});
+                m_not_empty.wait(lock, stop_token, can_read_predicate{ *this });
                 --m_read_waiters;
             }
 
@@ -236,8 +233,7 @@ namespace xtd
     public:
         explicit channel(const std::size_t capacity = 0)
             : m_capacity(capacity)
-        {
-        }
+        {}
 
         channel(const channel&) = delete;
         channel& operator=(const channel&) = delete;
@@ -249,50 +245,46 @@ namespace xtd
             complete_writer();
         }
     };
-}
 
 // =============================================================================
 // channel_writer<T>
 // =============================================================================
 
-namespace xtd
-{
     template<typename T>
     class channel_writer
-    {   
+    {
     private:
         channel<T>& m_channel;
-        
+
     public:
         explicit channel_writer(channel<T>& channel) noexcept
             : m_channel(channel)
-        {
-        }
+        {}
 
         [[nodiscard]]
         bool push(const T& value)
-        requires std::copy_constructible<T>
+            requires std::copy_constructible<T>
         {
             return m_channel.emplace({}, block_strategy::WAIT, value);
         }
 
         [[nodiscard]]
         bool push(std::stop_token stop_token, const T& value)
-        requires std::copy_constructible<T>
+            requires std::copy_constructible<T>
         {
             return m_channel.emplace(stop_token, block_strategy::WAIT, value);
         }
 
         [[nodiscard]]
         bool push(T&& value)
-        requires std::move_constructible<T>
+            requires std::move_constructible<T>
         {
             return m_channel.emplace({}, block_strategy::WAIT, std::move(value));
         }
 
         [[nodiscard]]
         bool push(std::stop_token stop_token, T&& value)
-        requires std::move_constructible<T>
+            requires std::move_constructible<T>
         {
             return m_channel.emplace(stop_token, block_strategy::WAIT, std::move(value));
         }
@@ -300,7 +292,7 @@ namespace xtd
         template<typename... Args>
         [[nodiscard]]
         bool emplace(Args&&... args)
-        requires std::constructible_from<T, Args...>
+            requires std::constructible_from<T, Args...>
         {
             return m_channel.emplace({}, block_strategy::WAIT, std::forward<Args>(args)...);
         }
@@ -308,21 +300,21 @@ namespace xtd
         template<typename... Args>
         [[nodiscard]]
         bool emplace(std::stop_token stop_token, Args&&... args)
-        requires std::constructible_from<T, Args...>
+            requires std::constructible_from<T, Args...>
         {
             return m_channel.emplace(stop_token, block_strategy::WAIT, std::forward<Args>(args)...);
         }
 
         [[nodiscard]]
         bool try_push(const T& value)
-        requires std::copy_constructible<T>
+            requires std::copy_constructible<T>
         {
             return m_channel.emplace({}, block_strategy::TRY, value);
         }
 
         [[nodiscard]]
         bool try_push(T&& value)
-        requires std::move_constructible<T>
+            requires std::move_constructible<T>
         {
             return m_channel.emplace({}, block_strategy::TRY, std::move(value));
         }
@@ -330,7 +322,7 @@ namespace xtd
         template<typename... Args>
         [[nodiscard]]
         bool try_emplace(Args&&... args)
-        requires std::constructible_from<T, Args...>
+            requires std::constructible_from<T, Args...>
         {
             return m_channel.emplace({}, block_strategy::TRY, std::forward<Args>(args)...);
         }
@@ -340,26 +332,22 @@ namespace xtd
             m_channel.complete_writer();
         }
     };
-}
 
 // =============================================================================
 // channel_reader<T>
 // =============================================================================
 
-namespace xtd
-{
     template<typename T>
     class channel_reader
     {
 
     private:
         channel<T>& m_channel;
-        
+
     public:
         explicit channel_reader(channel<T>& channel) noexcept
             : m_channel(channel)
-        {
-        }
+        {}
 
         [[nodiscard]]
         std::expected<T, channel_read_errors> try_read()
@@ -389,6 +377,7 @@ namespace xtd
             return m_channel.size();
         }
     };
-}
+
+} // namespace xtd
 
 #endif // XTD_CHANNELS_H

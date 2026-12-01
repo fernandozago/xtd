@@ -26,11 +26,11 @@
 // Platform detection
 // -----------------------------------------------------------------------------
 #if defined(_WIN32)
-    #define XTD_PLATFORM_WINDOWS 1
+#define XTD_PLATFORM_WINDOWS 1
 #elif defined(__unix__) || defined(__unix) || defined(__APPLE__)
-    #define XTD_PLATFORM_POSIX 1
+#define XTD_PLATFORM_POSIX 1
 #else
-    #error "xtd: unsupported platform (expected Windows or a POSIX system)"
+#error "xtd: unsupported platform (expected Windows or a POSIX system)"
 #endif
 
 // -----------------------------------------------------------------------------
@@ -38,44 +38,44 @@
 // -----------------------------------------------------------------------------
 #ifdef XTD_PLATFORM_WINDOWS
     // Keep <windows.h> lean and prevent the min/max macros from breaking std::min/std::max.
-    #ifndef WIN32_LEAN_AND_MEAN
-        #define WIN32_LEAN_AND_MEAN
-    #endif
-    #ifndef NOMINMAX
-        #define NOMINMAX
-    #endif
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
 
-    // <winsock2.h> must be included before <windows.h>.
-    #include <winsock2.h>
-    #include <ws2tcpip.h>
-    #include <windows.h>
+// <winsock2.h> must be included before <windows.h>.
+#include <winsock2.h>
+#include <ws2tcpip.h>
+#include <windows.h>
 
-    #include <fcntl.h>
-    #include <io.h>
-    #include <psapi.h>
-    #include <share.h>
-    #include <sys/stat.h>
+#include <fcntl.h>
+#include <io.h>
+#include <psapi.h>
+#include <share.h>
+#include <sys/stat.h>
 
-    #ifdef _MSC_VER
-        // Header-only library: request the Winsock import library automatically.
-        #pragma comment(lib, "ws2_32.lib")
-    #endif
+#ifdef _MSC_VER
+    // Header-only library: request the Winsock import library automatically.
+#pragma comment(lib, "ws2_32.lib")
+#endif
 #else
-    #include <arpa/inet.h>
-    #include <fcntl.h>
-    #include <netdb.h>
-    #include <netinet/in.h>
-    #include <poll.h>
-    #include <pthread.h>
-    #include <sys/socket.h>
-    #include <sys/time.h>
-    #include <sys/types.h>
-    #include <unistd.h>
+#include <arpa/inet.h>
+#include <fcntl.h>
+#include <netdb.h>
+#include <netinet/in.h>
+#include <poll.h>
+#include <pthread.h>
+#include <sys/socket.h>
+#include <sys/time.h>
+#include <sys/types.h>
+#include <unistd.h>
 
-    #if defined(__APPLE__)
-        #include <mach-o/dyld.h>
-        #include <mach/mach.h>
-    #endif
+#if defined(__APPLE__)
+#include <mach-o/dyld.h>
+#include <mach/mach.h>
+#endif
 #endif
 
 // -----------------------------------------------------------------------------
@@ -100,14 +100,16 @@
 // File descriptors
 // =============================================================================
 
-namespace xtd::platform
+namespace xtd
+{
+namespace platform
 {
     using file_descriptor = int;
 
     inline constexpr file_descriptor invalid_file_descriptor = -1;
-    inline constexpr file_descriptor stdin_file_descriptor   = 0;
-    inline constexpr file_descriptor stdout_file_descriptor  = 1;
-    inline constexpr file_descriptor stderr_file_descriptor  = 2;
+    inline constexpr file_descriptor stdin_file_descriptor = 0;
+    inline constexpr file_descriptor stdout_file_descriptor = 1;
+    inline constexpr file_descriptor stderr_file_descriptor = 2;
 
     // Signed byte count returned by read/write operations (negative on error).
     using io_result = std::ptrdiff_t;
@@ -212,15 +214,15 @@ namespace xtd::platform
         return result == 0 ? fd : invalid_file_descriptor;
 #else
         int flags = O_WRONLY | O_CREAT | O_TRUNC;
-    #ifdef O_CLOEXEC
+#ifdef O_CLOEXEC
         flags |= O_CLOEXEC;
-    #endif
+#endif
         return ::open(path.c_str(), flags, 0644);
 #endif
     }
 
     // Creates an anonymous pipe: fds[0] is the read end, fds[1] the write end. Returns 0 on success.
-    inline int fd_pipe(file_descriptor (&fds)[2]) noexcept
+    inline int fd_pipe(file_descriptor(&fds)[2]) noexcept
     {
 #ifdef XTD_PLATFORM_WINDOWS
         return ::_pipe(fds, 64 * 1024, _O_BINARY | _O_NOINHERIT);
@@ -229,14 +231,10 @@ namespace xtd::platform
 #endif
     }
 
-} // namespace xtd::platform
-
 // =============================================================================
 // Calendar time
 // =============================================================================
 
-namespace xtd::platform
-{
     // Converts `time` to local calendar time. Returns false on failure.
     [[nodiscard]] inline bool to_local_time(std::time_t time, std::tm& out) noexcept
     {
@@ -257,23 +255,19 @@ namespace xtd::platform
 #endif
     }
 
-} // namespace xtd::platform
-
 // =============================================================================
 // BSD sockets (POSIX sockets / Winsock2)
 // =============================================================================
 
-namespace xtd::platform
-{
 #ifdef XTD_PLATFORM_WINDOWS
-    using socket_handle   = SOCKET;
-    using socket_length   = int;
+    using socket_handle = SOCKET;
+    using socket_length = int;
     using poll_descriptor = WSAPOLLFD;
 
     inline constexpr socket_handle invalid_socket = INVALID_SOCKET;
 #else
-    using socket_handle   = int;
-    using socket_length   = socklen_t;
+    using socket_handle = int;
+    using socket_length = socklen_t;
     using poll_descriptor = pollfd;
 
     inline constexpr socket_handle invalid_socket = -1;
@@ -306,7 +300,7 @@ namespace xtd::platform
                 }
             }
 
-            winsock_runtime(const winsock_runtime&)            = delete;
+            winsock_runtime(const winsock_runtime&) = delete;
             winsock_runtime& operator=(const winsock_runtime&) = delete;
 
             [[nodiscard]] int result() const noexcept { return m_result; }
@@ -325,7 +319,7 @@ namespace xtd::platform
         static const detail::winsock_runtime runtime;
 
         if (runtime.result() != 0) {
-            throw std::system_error{runtime.result(), std::system_category(), "WSAStartup failed"};
+            throw std::system_error{ runtime.result(), std::system_category(), "WSAStartup failed" };
         }
 #endif
     }
@@ -358,12 +352,12 @@ namespace xtd::platform
 #ifdef XTD_PLATFORM_WINDOWS
         return error == WSAEWOULDBLOCK;
 #else
-    #if defined(EWOULDBLOCK) && EWOULDBLOCK != EAGAIN
+#if defined(EWOULDBLOCK) && EWOULDBLOCK != EAGAIN
         return error == EAGAIN || error == EWOULDBLOCK;
-    #else
+#else
         // Linux defines EWOULDBLOCK as EAGAIN (comparing both trips -Wlogical-op).
         return error == EAGAIN;
-    #endif
+#endif
 #endif
     }
 
@@ -379,7 +373,7 @@ namespace xtd::platform
     // Builds a std::system_error from the last socket error.
     [[nodiscard]] inline std::system_error socket_error(const char* what)
     {
-        return std::system_error{last_socket_error(), std::system_category(), what};
+        return std::system_error{ last_socket_error(), std::system_category(), what };
     }
 
     // -------------------------------------------------------------------------
@@ -429,12 +423,12 @@ namespace xtd::platform
     {
 #ifdef XTD_PLATFORM_WINDOWS
         const int how = mode == shutdown_mode::receive ? SD_RECEIVE
-                      : mode == shutdown_mode::send    ? SD_SEND
-                                                       : SD_BOTH;
+            : mode == shutdown_mode::send ? SD_SEND
+            : SD_BOTH;
 #else
         const int how = mode == shutdown_mode::receive ? SHUT_RD
-                      : mode == shutdown_mode::send    ? SHUT_WR
-                                                       : SHUT_RDWR;
+            : mode == shutdown_mode::send ? SHUT_WR
+            : SHUT_RDWR;
 #endif
         return ::shutdown(socket, how);
     }
@@ -464,18 +458,18 @@ namespace xtd::platform
     {
 #ifdef XTD_PLATFORM_WINDOWS
         const DWORD value = static_cast<DWORD>(timeout.count());
-        const char* data  = reinterpret_cast<const char*>(&value);
+        const char* data = reinterpret_cast<const char*>(&value);
 
         return ::setsockopt(socket, SOL_SOCKET, SO_SNDTIMEO, data, sizeof(value)) == 0
             && ::setsockopt(socket, SOL_SOCKET, SO_RCVTIMEO, data, sizeof(value)) == 0;
 #else
         const auto seconds = std::chrono::duration_cast<std::chrono::seconds>(timeout);
-        const auto micros  = std::chrono::duration_cast<std::chrono::microseconds>(timeout - seconds);
+        const auto micros = std::chrono::duration_cast<std::chrono::microseconds>(timeout - seconds);
 
         // Plain assignments: the representations already match time_t/suseconds_t on LP64
         // targets, where an explicit cast would trigger -Wuseless-cast.
         timeval value{};
-        value.tv_sec  = seconds.count();
+        value.tv_sec = seconds.count();
         value.tv_usec = micros.count();
 
         return ::setsockopt(socket, SOL_SOCKET, SO_SNDTIMEO, &value, sizeof(value)) == 0
@@ -607,7 +601,7 @@ namespace xtd::platform
 
     // poll() / WSAPoll(). Returns the number of ready descriptors, 0 on timeout, negative on error.
     // A negative `timeout_ms` waits indefinitely.
-    [[nodiscard]] inline int poll_sockets(poll_descriptor* descriptors, std::size_t count, int timeout_ms) noexcept
+    [[nodiscard]] inline int poll_sockets(poll_descriptor * descriptors, std::size_t count, int timeout_ms) noexcept
     {
 #ifdef XTD_PLATFORM_WINDOWS
         return ::WSAPoll(descriptors, static_cast<ULONG>(count), timeout_ms);
@@ -621,7 +615,7 @@ namespace xtd::platform
     // `address_length` accepts both socklen_t (POSIX addrinfo) and size_t (Windows addrinfo).
     [[nodiscard]] inline bool connect_with_timeout(
         socket_handle socket,
-        const sockaddr* address,
+        const sockaddr * address,
         std::size_t address_length,
         std::chrono::milliseconds timeout) noexcept
     {
@@ -633,7 +627,7 @@ namespace xtd::platform
 
         if (!connected && is_connect_in_progress(last_socket_error())) {
             poll_descriptor descriptor{};
-            descriptor.fd     = socket;
+            descriptor.fd = socket;
             descriptor.events = POLLOUT;
 
             int ready = 0;
@@ -649,14 +643,10 @@ namespace xtd::platform
         return connected && set_non_blocking(socket, false);
     }
 
-} // namespace xtd::platform
-
 // =============================================================================
 // Process, host and console
 // =============================================================================
 
-namespace xtd::platform
-{
     // Host name of the current machine, or "unknown" if it cannot be determined.
     [[nodiscard]] inline std::string hostname()
     {
@@ -665,13 +655,13 @@ namespace xtd::platform
         DWORD size = sizeof(buffer);
 
         if (::GetComputerNameExA(ComputerNameDnsHostname, buffer, &size) && size > 0) {
-            return std::string{buffer, size};
+            return std::string{ buffer, size };
         }
 #else
         char buffer[256] = {};
 
         if (::gethostname(buffer, sizeof(buffer) - 1) == 0) {
-            return std::string{buffer};
+            return std::string{ buffer };
         }
 #endif
         return "unknown";
@@ -687,12 +677,12 @@ namespace xtd::platform
             const DWORD length = ::GetModuleFileNameW(nullptr, buffer.data(), static_cast<DWORD>(buffer.size()));
 
             if (length == 0) {
-                throw std::runtime_error{"GetModuleFileNameW failed"};
+                throw std::runtime_error{ "GetModuleFileNameW failed" };
             }
 
             if (length < buffer.size()) {
                 buffer.resize(length);
-                return std::filesystem::path{buffer};
+                return std::filesystem::path{ buffer };
             }
 
             buffer.resize(buffer.size() * 2);
@@ -703,7 +693,7 @@ namespace xtd::platform
 
         std::string buffer(size, '\0');
         if (::_NSGetExecutablePath(buffer.data(), &size) != 0) {
-            throw std::runtime_error{"_NSGetExecutablePath failed"};
+            throw std::runtime_error{ "_NSGetExecutablePath failed" };
         }
 
         return std::filesystem::canonical(buffer.c_str());
@@ -720,7 +710,7 @@ namespace xtd::platform
         counters.cb = sizeof(counters);
 
         if (!::GetProcessMemoryInfo(::GetCurrentProcess(), &counters, sizeof(counters))) {
-            throw std::runtime_error{"GetProcessMemoryInfo failed"};
+            throw std::runtime_error{ "GetProcessMemoryInfo failed" };
         }
 
         return counters.WorkingSetSize / 1024;
@@ -729,14 +719,14 @@ namespace xtd::platform
         mach_msg_type_number_t count = MACH_TASK_BASIC_INFO_COUNT;
 
         if (::task_info(::mach_task_self(), MACH_TASK_BASIC_INFO, reinterpret_cast<task_info_t>(&info), &count) != KERN_SUCCESS) {
-            throw std::runtime_error{"task_info failed"};
+            throw std::runtime_error{ "task_info failed" };
         }
 
         return static_cast<std::size_t>(info.resident_size / 1024);
 #else
         std::ifstream status("/proc/self/status");
         if (!status) {
-            throw std::runtime_error{"failed to read /proc/self/status"};
+            throw std::runtime_error{ "failed to read /proc/self/status" };
         }
 
         std::string key;
@@ -751,7 +741,7 @@ namespace xtd::platform
             std::getline(status, rest_of_line);
         }
 
-        throw std::runtime_error{"VmRSS not found in /proc/self/status"};
+        throw std::runtime_error{ "VmRSS not found in /proc/self/status" };
 #endif
     }
 
@@ -796,14 +786,10 @@ namespace xtd::platform
 #endif
     }
 
-} // namespace xtd::platform
-
 // =============================================================================
 // Thread diagnostics
 // =============================================================================
 
-namespace xtd::platform
-{
     // Total CPU time (user + kernel) consumed so far by the given running thread.
     // Returns std::nullopt when the platform cannot measure per-thread CPU time.
     [[nodiscard]] inline std::optional<std::chrono::nanoseconds> thread_cpu_time(std::thread::native_handle_type thread) noexcept
@@ -820,10 +806,10 @@ namespace xtd::platform
 
         const auto to_100ns = [](const FILETIME& value) {
             return (static_cast<unsigned long long>(value.dwHighDateTime) << 32) | value.dwLowDateTime;
-        };
+            };
 
         // FILETIME is expressed in 100-nanosecond intervals.
-        return std::chrono::nanoseconds{static_cast<long long>((to_100ns(kernel) + to_100ns(user)) * 100ULL)};
+        return std::chrono::nanoseconds{ static_cast<long long>((to_100ns(kernel) + to_100ns(user)) * 100ULL) };
 #elif defined(__APPLE__)
         (void)thread;
         return std::nullopt;
@@ -838,10 +824,11 @@ namespace xtd::platform
             return std::nullopt;
         }
 
-        return std::chrono::seconds{value.tv_sec} + std::chrono::nanoseconds{value.tv_nsec};
+        return std::chrono::seconds{ value.tv_sec } + std::chrono::nanoseconds{ value.tv_nsec };
 #endif
     }
 
-} // namespace xtd::platform
+} // namespace platform
+} // namespace xtd
 
 #endif // XTD_PLATFORM_H
