@@ -204,7 +204,8 @@ namespace xtd
         }
 
         // Yields values moved out of the channel until it is drained or cancelled.
-        std::generator<T> read_all(std::stop_token stop_token = {}) {
+        std::generator<T> read_all(std::stop_token stop_token = {})
+        {
             while (!stop_token.stop_requested())
             {
                 std::expected<T, channel_read_errors> result = read(stop_token, block_strategy::WAIT);
@@ -223,7 +224,8 @@ namespace xtd
     public:
         explicit channel(const std::size_t capacity = 0)
             : m_capacity(capacity)
-        {}
+        {
+        }
 
         channel(const channel&) = delete;
         channel& operator=(const channel&) = delete;
@@ -251,7 +253,8 @@ namespace xtd
     public:
         explicit channel_writer(channel<T>& channel) noexcept
             : m_channel(channel)
-        {}
+        {
+        }
 
         [[nodiscard]]
         bool push(const T& value)
@@ -341,7 +344,8 @@ namespace xtd
     public:
         explicit channel_reader(channel<T>& channel) noexcept
             : m_channel(channel)
-        {}
+        {
+        }
 
         [[nodiscard]]
         std::expected<T, channel_read_errors> try_read()
@@ -355,7 +359,8 @@ namespace xtd
             return m_channel.read(stop_token, block_strategy::WAIT);
         }
 
-        std::generator<T> read_all(std::stop_token stop_token = {}) {
+        std::generator<T> read_all(std::stop_token stop_token = {})
+        {
             return m_channel.read_all(stop_token);
         }
 

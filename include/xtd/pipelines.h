@@ -64,12 +64,14 @@ namespace xtd
         explicit position(const std::size_t offset) noexcept
             : m_offset(offset)
             , found(true)
-        {}
+        {
+        }
 
         explicit position()
             : m_offset(0)
             , found(false)
-        {}
+        {
+        }
 
         position(const position&) noexcept = default;
         position& operator=(const position&) noexcept = default;
@@ -186,18 +188,240 @@ namespace xtd
         bool found;
     };
 
-// =============================================================================
-// segmented_byte_view
-// =============================================================================
+    // =============================================================================
+    // data_segment_storage
+    // =============================================================================
 
-    struct read_result;
+    class data_segment_storage final
+    {
+    private:
+        const std::size_t m_segment_size;
+        const std::size_t m_max_pool_size;
+        const std::size_t m_total_size;
+
+        std::byte* const m_storage;
+        std::byte* const m_end;
+
+        std::byte* m_head;
+        std::byte* m_tail;
+
+        std::size_t m_active_buffers{ 0 };
+
+#ifdef PRINT_STATS
+        std::size_t m_total_allocations{ 0 };
+        std::size_t m_total_deallocations{ 0 };
+        std::size_t m_reused_buffers{ 0 };
+        std::size_t m_failed_allocations{ 0 };
+        std::size_t m_peak_active_buffers{ 0 };
+#endif
+
+        [[nodiscard]]
+        static std::size_t calculate_total_size(const std::size_t buffer_size, const std::size_t max_pool_size)
+        {
+            if (buffer_size == 0 || max_pool_size == 0)
+                throw std::invalid_argument("arena buffer size and capacity must be > 0");
+
+            if (max_pool_size > std::numeric_limits<std::size_t>::max() / buffer_size)
+                throw std::length_error("arena size exceeds size_t");
+
+            return buffer_size * max_pool_size;
+        }
+
+        [[nodiscard]]
+        std::byte* advance(std::byte* pointer) const noexcept
+        {
+            pointer += m_segment_size;
+            if (pointer == m_end) return m_storage;
+            return pointer;
+        }
+
+    public:
+        [[nodiscard]]
+        std::span<std::byte> acquire()
+        {
+            if (m_active_buffers == m_max_pool_size)
+            {
+#ifdef PRINT_STATS
+                ++m_failed_allocations;
+#endif
+                throw std::bad_alloc{};
+            }
+
+            std::byte* const buffer = m_head;
+            m_head = advance(m_head);
+            ++m_active_buffers;
+
+#ifdef PRINT_STATS
+            ++m_total_allocations;
+
+            if (m_total_allocations > m_max_pool_size)
+            {
+                ++m_reused_buffers;
+            }
+
+            m_peak_active_buffers =
+                std::max(m_peak_active_buffers, m_active_buffers);
+#endif
+
+            return { buffer, m_segment_size };
+        }
+
+        void release(std::span<std::byte> slot)
+        {
+            if (m_active_buffers == 0 || slot.data() != m_tail || slot.size() != m_segment_size)
+                throw std::invalid_argument("arena slots must be released in allocation order");
+
+            m_tail = advance(m_tail);
+            --m_active_buffers;
+
+#ifdef PRINT_STATS
+            ++m_total_deallocations;
+#endif
+        }
+
+        data_segment_storage(const data_segment_storage&) = delete;
+        data_segment_storage& operator=(const data_segment_storage&) = delete;
+
+        data_segment_storage(data_segment_storage&&) = delete;
+        data_segment_storage& operator=(data_segment_storage&&) = delete;
+
+        explicit data_segment_storage(const std::size_t buffer_size, const std::size_t max_pool_size)
+            : m_segment_size{ buffer_size }
+            , m_max_pool_size{ max_pool_size }
+            , m_total_size{ calculate_total_size(buffer_size, max_pool_size) }
+            , m_storage{ static_cast<std::byte*>(::operator new(m_total_size)) }
+            , m_end{ m_storage + m_total_size }
+            , m_head{ m_storage }
+            , m_tail{ m_storage }
+        {
+        }
+
+        ~data_segment_storage()
+        {
+#ifdef PRINT_STATS
+            try
+            {
+                std::println("data_segment_storage usage:");
+                std::println("  buffer size:         {}", m_segment_size);
+                std::println("  arena capacity:      {}", m_max_pool_size);
+                std::println("  arena bytes:         {}", m_total_size);
+                std::println("  total allocations:   {}", m_total_allocations);
+                std::println("  total deallocations: {}", m_total_deallocations);
+                std::println("  reused buffers:      {}", m_reused_buffers);
+                std::println("  failed allocations:  {}", m_failed_allocations);
+                std::println("  peak active:         {}", m_peak_active_buffers);
+                std::println("  active at shutdown:  {}", m_active_buffers);
+            }
+            catch (...)
+            {
+            }
+#endif
+
+            assert(m_active_buffers == 0);
+            ::operator delete(m_storage);
+        }
+    };
+
+    // =============================================================================
+    // data_segment (internal storage unit)
+    // =============================================================================
+
+    struct data_segment
+    {
+    private:
+        data_segment_storage& m_resource;
+        const std::span<std::byte> m_buffer;
+        std::span<std::byte> m_writable_span;
+        std::span<const std::byte> m_readable_span;
+
+    public:
+        explicit data_segment(data_segment_storage& resource)
+            : m_resource{ resource }
+            , m_buffer{ resource.acquire() }
+            , m_writable_span{ m_buffer }
+            , m_readable_span{ m_buffer.data(), std::size_t{ 0 } }
+        {
+        }
+
+        ~data_segment()
+        {
+            m_resource.release(m_buffer);
+        }
+
+        data_segment(const data_segment&) = delete;
+        data_segment& operator=(const data_segment&) = delete;
+
+        data_segment(data_segment&&) = delete;
+        data_segment& operator=(data_segment&&) = delete;
+
+        [[nodiscard]]
+        std::size_t capacity() const noexcept
+        {
+            return m_buffer.size();
+        }
+
+        [[nodiscard]]
+        std::size_t readable_size() const noexcept
+        {
+            return m_readable_span.size();
+        }
+
+        [[nodiscard]]
+        std::span<const std::byte> readable_bytes() const noexcept
+        {
+            return m_readable_span;
+        }
+
+        [[nodiscard]]
+        std::size_t writable_size() const noexcept
+        {
+            return m_writable_span.size();
+        }
+
+        [[nodiscard]]
+        std::span<std::byte> writable_bytes() noexcept
+        {
+            return m_writable_span;
+        }
+
+        void advance_read(const std::size_t size)
+        {
+            if (size > m_readable_span.size())
+                throw std::out_of_range{ "consume size exceeds readable size" };
+
+            m_readable_span = m_readable_span.subspan(size);
+        }
+
+        [[nodiscard]]
+        bool full() const noexcept
+        {
+            return m_writable_span.empty();
+        }
+
+        [[nodiscard]]
+        std::size_t copy_from(const std::byte* const source, const std::size_t size) noexcept
+        {
+            const std::size_t to_copy_size = std::min(m_writable_span.size(), size);
+            std::memcpy(m_writable_span.data(), source, to_copy_size);
+            m_readable_span = { m_readable_span.data(), m_readable_span.size() + to_copy_size };
+            m_writable_span = m_writable_span.subspan(to_copy_size);
+            return to_copy_size;
+        }
+    };
+
+    // =============================================================================
+    // segmented_byte_view
+    // =============================================================================
+
     class test_helper_segmented_byte_view;
 
-    struct from_end {
+    struct from_end
+    {
         std::size_t m_offset;
         constexpr from_end(std::size_t offset)
             : m_offset(offset)
-        {}
+        {
+        }
     };
 
     struct segmented_byte_view
@@ -214,7 +438,8 @@ namespace xtd
 
         using segment_span = std::span<const std::byte>;
         static constexpr std::size_t npos = std::numeric_limits<std::size_t>::max();
-        struct node {
+        struct node
+        {
             segment_span bytes;
             std::size_t previous;
             std::size_t next;
@@ -230,7 +455,8 @@ namespace xtd
         std::size_t m_size = 0;
 
     public:
-        class segment_range {
+        class segment_range
+        {
             friend struct segmented_byte_view;
             std::shared_ptr<std::vector<node>> m_nodes;
             std::size_t m_first;
@@ -241,9 +467,12 @@ namespace xtd
 
             explicit segment_range(const segmented_byte_view& view) noexcept
                 : m_nodes(view.m_nodes), m_first(view.m_first), m_last(view.m_last)
-                , m_first_offset(view.m_first_offset), m_last_end(view.m_last_end), m_count(view.m_count) {}
+                , m_first_offset(view.m_first_offset), m_last_end(view.m_last_end), m_count(view.m_count)
+            {
+            }
         public:
-            class iterator {
+            class iterator
+            {
                 friend class segment_range;
                 const segment_range* m_range = nullptr;
                 std::size_t m_index = npos;
@@ -254,32 +483,84 @@ namespace xtd
                 using iterator_category = std::bidirectional_iterator_tag;
                 using iterator_concept = std::bidirectional_iterator_tag;
                 iterator() = default;
-                segment_span operator*() const noexcept {
+                segment_span operator*() const noexcept
+                {
                     const segment_span bytes = (*m_range->m_nodes)[m_index].bytes;
                     const std::size_t start = m_index == m_range->m_first ? m_range->m_first_offset : 0;
                     const std::size_t end = m_index == m_range->m_last ? m_range->m_last_end : bytes.size();
                     return bytes.subspan(start, end - start);
                 }
-                iterator& operator++() noexcept {
+                iterator& operator++() noexcept
+                {
                     m_index = m_index == m_range->m_last ? npos : (*m_range->m_nodes)[m_index].next;
                     return *this;
                 }
-                iterator operator++(int) noexcept { auto copy = *this; ++*this; return copy; }
-                iterator& operator--() noexcept {
+                iterator operator++(int) noexcept
+                {
+                    auto copy = *this;
+                    ++*this;
+                    return copy;
+                }
+                iterator& operator--() noexcept
+                {
                     m_index = m_index == npos ? m_range->m_last : (*m_range->m_nodes)[m_index].previous;
                     return *this;
                 }
-                iterator operator--(int) noexcept { auto copy = *this; --*this; return copy; }
+                iterator operator--(int) noexcept
+                {
+                    auto copy = *this;
+                    --*this;
+                    return copy;
+                }
+
                 bool operator==(const iterator&) const noexcept = default;
             };
-            [[nodiscard]] std::size_t size() const noexcept { return m_count; }
-            [[nodiscard]] bool empty() const noexcept { return m_count == 0; }
-            [[nodiscard]] iterator begin() const noexcept { return { this, m_first }; }
-            [[nodiscard]] iterator end() const noexcept { return { this, npos }; }
-            [[nodiscard]] auto rbegin() const noexcept { return std::make_reverse_iterator(end()); }
-            [[nodiscard]] auto rend() const noexcept { return std::make_reverse_iterator(begin()); }
-            [[nodiscard]] segment_span front() const noexcept { return *begin(); }
-            [[nodiscard]] segment_span operator[](std::size_t index) const noexcept {
+
+            [[nodiscard]]
+            std::size_t size() const noexcept
+            {
+                return m_count;
+            }
+
+            [[nodiscard]]
+            bool empty() const noexcept
+            {
+                return m_count == 0;
+            }
+
+            [[nodiscard]]
+            iterator begin() const noexcept
+            {
+                return { this, m_first };
+            }
+
+            [[nodiscard]]
+            iterator end() const noexcept
+            {
+                return { this, npos };
+            }
+
+            [[nodiscard]]
+            auto rbegin() const noexcept
+            {
+                return std::make_reverse_iterator(end());
+            }
+
+            [[nodiscard]]
+            auto rend() const noexcept
+            {
+                return std::make_reverse_iterator(begin());
+            }
+
+            [[nodiscard]]
+            segment_span front() const noexcept
+            {
+                return *begin();
+            }
+
+            [[nodiscard]]
+            segment_span operator[](std::size_t index) const noexcept
+            {
                 auto it = begin();
                 while (index-- != 0) ++it;
                 return *it;
@@ -287,14 +568,17 @@ namespace xtd
         };
 
     private:
-        void reserve_segments(std::size_t count) {
-            if (count != 0) {
+        void reserve_segments(std::size_t count)
+        {
+            if (count != 0)
+            {
                 m_nodes = std::make_shared<std::vector<node>>();
                 m_nodes->reserve(count);
             }
         }
 
-        void append_segment(segment_span item) {
+        void append_segment(segment_span item)
+        {
             if (!m_nodes) m_nodes = std::make_shared<std::vector<node>>();
             const std::size_t index = m_nodes->size();
             m_nodes->push_back({ item, m_last, npos });
@@ -314,71 +598,52 @@ namespace xtd
 
         void validate_slice_range(const std::size_t slice_begin, const std::size_t slice_end) const
         {
-            if (slice_begin > slice_end) {
+            if (slice_begin > slice_end)
                 throw std::out_of_range("slice begin must be <= slice end");
-            }
 
-            if (!(slice_begin >= m_begin_offset && slice_begin <= end_offset())) {
+            if (!(slice_begin >= m_begin_offset && slice_begin <= end_offset()))
                 throw std::out_of_range("slice begin is out of range");
-            }
 
-            if (!(slice_end >= m_begin_offset && slice_end <= end_offset())) {
+            if (!(slice_end >= m_begin_offset && slice_end <= end_offset()))
                 throw std::out_of_range("slice end is out of range");
-            }
         }
 
         void validate_relative_slice(const std::size_t begin_offset, const std::size_t size) const
         {
-            if (begin_offset > m_size) {
+            if (begin_offset > m_size)
                 throw std::out_of_range("slice begin offset is out of range");
-            }
 
-            if (size > m_size - begin_offset) {
+            if (size > m_size - begin_offset)
                 throw std::out_of_range("slice size is out of range");
-            }
         }
 
         [[nodiscard]]
         slice_range resolve_slice_range(const position& end) const
         {
-            return {
-                m_begin_offset,
-                end.sequence_offset()
-            };
+            return { m_begin_offset, end.sequence_offset() };
         }
 
         [[nodiscard]]
         slice_range resolve_slice_range(const position& begin, const position& end) const
         {
-            return {
-                begin.sequence_offset(),
-                end.sequence_offset()
-            };
+            return { begin.sequence_offset(), end.sequence_offset() };
         }
 
         [[nodiscard]]
         slice_range resolve_slice_range(const std::size_t begin_offset, const position& end) const
         {
-            if (begin_offset > m_size) {
+            if (begin_offset > m_size)
                 throw std::out_of_range("slice begin offset is out of range");
-            }
 
-            return {
-                m_begin_offset + begin_offset,
-                end.sequence_offset()
-            };
+            return { m_begin_offset + begin_offset, end.sequence_offset() };
         }
 
         [[nodiscard]]
         slice_range resolve_slice_range(const std::size_t begin_offset, const std::size_t size) const
         {
             validate_relative_slice(begin_offset, size);
-
             const std::size_t absolute_begin = m_begin_offset + begin_offset;
-            return {
-                absolute_begin,
-                absolute_begin + size
-            };
+            return { absolute_begin, absolute_begin + size };
         }
 
         void slice_in_place_absolute(const slice_range& range)
@@ -392,18 +657,21 @@ namespace xtd
             std::size_t first_offset = 0;
             std::size_t last_end = 0;
             std::size_t count = 0;
-            for (std::size_t index = m_first; index != npos && remaining != 0; index = (*m_nodes)[index].next) {
+            for (std::size_t index = m_first; index != npos && remaining != 0; index = (*m_nodes)[index].next)
+            {
                 const auto bytes = (*m_nodes)[index].bytes;
                 const std::size_t start = index == m_first ? m_first_offset : 0;
                 const std::size_t end = index == m_last ? m_last_end : bytes.size();
                 const std::size_t available = end - start;
-                if (skip >= available) {
+                if (skip >= available)
+                {
                     skip -= available;
                     continue;
                 }
                 const std::size_t offset = start + skip;
                 const std::size_t taken = std::min(remaining, end - offset);
-                if (count == 0) {
+                if (count == 0)
+                {
                     first = index;
                     first_offset = offset;
                 }
@@ -526,18 +794,17 @@ namespace xtd
 
         const std::byte& operator[](const xtd::from_end& from_end) const
         {
-            if (!(from_end.m_offset > 0 && from_end.m_offset <= m_size)) {
+            if (!(from_end.m_offset > 0 && from_end.m_offset <= m_size))
                 throw std::out_of_range("from_end offset is out of range");
-            }
 
             std::size_t remaining = from_end.m_offset - 1;
             const auto range = segments();
-            for (auto iterator = range.rbegin(); iterator != range.rend(); ++iterator) {
+            for (auto iterator = range.rbegin(); iterator != range.rend(); ++iterator)
+            {
                 const std::span<const std::byte>& segment = *iterator;
 
-                if (remaining < segment.size()) {
+                if (remaining < segment.size())
                     return segment[segment.size() - 1 - remaining];
-                }
 
                 remaining -= segment.size();
             }
@@ -549,28 +816,24 @@ namespace xtd
         {
             const std::size_t absolute_offset = pos.sequence_offset();
 
-            if (!(absolute_offset >= m_begin_offset && absolute_offset < end_offset())) {
+            if (!(absolute_offset >= m_begin_offset && absolute_offset < end_offset()))
                 throw std::out_of_range("position is out of range");
-            }
 
             return (*this)[absolute_offset - m_begin_offset];
         }
 
         const std::byte& operator[](const std::size_t index) const
         {
-            if (index >= m_size) {
+            if (index >= m_size)
                 throw std::out_of_range("index is out of range");
-            }
 
             std::size_t segment_begin = 0;
 
-            for (const std::span<const std::byte>& segment : segments()) {
+            for (const std::span<const std::byte>& segment : segments())
+            {
                 const std::size_t segment_end = segment_begin + segment.size();
-
-                if (index < segment_end) {
+                if (index < segment_end)
                     return segment[index - segment_begin];
-                }
-
                 segment_begin = segment_end;
             }
 
@@ -580,20 +843,16 @@ namespace xtd
         [[nodiscard]]
         position position_of(const std::byte value) const
         {
-            if (m_size == 0) {
-                return position{};
-            }
+            if (m_size == 0) return position{};
 
             const unsigned char target = std::to_integer<unsigned char>(value);
 
             std::size_t offset = m_begin_offset;
-            for (const std::span<const std::byte>& segment : segments()) {
+            for (const std::span<const std::byte>& segment : segments())
+            {
                 const void* found = std::memchr(segment.data(), target, segment.size());
-                if (found != nullptr) {
-                    return position{
-                        offset + static_cast<std::size_t>(static_cast<const std::byte*>(found) - segment.data())
-                    };
-                }
+                if (found != nullptr)
+                    return position{ offset + static_cast<std::size_t>(static_cast<const std::byte*>(found) - segment.data()) };
 
                 offset += segment.size();
             }
@@ -610,22 +869,17 @@ namespace xtd
         [[nodiscard]]
         position position_of_any(const std::span<const std::byte> values) const
         {
-            if (values.empty()) {
-                return position{};
-            }
-
-            if (values.size() == 1) {
-                return position_of(values[0]);
-            }
+            if (values.empty()) return position{};
+            if (values.size() == 1) return position_of(values[0]);
 
             std::size_t segment_begin = m_begin_offset;
-            for (const std::span<const std::byte>& segment : segments()) {
+            for (const std::span<const std::byte>& segment : segments())
+            {
                 const auto found = std::ranges::find_first_of(segment, values);
 
-                if (found != segment.end()) {
-                    const auto distance = static_cast<std::size_t>(
-                        std::ranges::distance(segment.begin(), found));
-
+                if (found != segment.end())
+                {
+                    const auto distance = static_cast<std::size_t>(std::ranges::distance(segment.begin(), found));
                     return position{ segment_begin + distance };
                 }
 
@@ -652,29 +906,25 @@ namespace xtd
         [[nodiscard]]
         position position_of_sequence(const std::span<const std::byte> sequence) const
         {
-            if (sequence.empty() || sequence.size() > m_size) {
-                return position{};
-            }
-
-            if (sequence.size() == 1) {
-                return position_of(sequence.front());
-            }
+            if (sequence.empty() || sequence.size() > m_size) return position{};
+            if (sequence.size() == 1) return position_of(sequence.front());
 
             std::size_t segment_offset = 0;
             const auto range = segments();
-            for (auto current = range.begin(); current != range.end(); ++current) {
+            for (auto current = range.begin(); current != range.end(); ++current)
+            {
                 const auto segment = *current;
-                if (const auto found = std::ranges::search(segment, sequence); !found.empty()) {
-                    return position{ m_begin_offset + segment_offset
-                        + static_cast<std::size_t>(found.begin() - segment.begin()) };
-                }
+                if (const auto found = std::ranges::search(segment, sequence); !found.empty())
+                    return position{ m_begin_offset + segment_offset + static_cast<std::size_t>(found.begin() - segment.begin()) };
 
                 const std::size_t tail_size = std::min(segment.size(), sequence.size() - 1);
-                for (std::size_t start = segment.size() - tail_size; start < segment.size(); ++start) {
+                for (std::size_t start = segment.size() - tail_size; start < segment.size(); ++start)
+                {
                     auto probe = current;
                     std::size_t probe_offset = start;
                     std::size_t matched = 0;
-                    while (probe != range.end() && matched < sequence.size()) {
+                    while (probe != range.end() && matched < sequence.size())
+                    {
                         const auto bytes = (*probe).subspan(probe_offset);
                         const std::size_t count = std::min(bytes.size(), sequence.size() - matched);
                         if (!std::ranges::equal(bytes.first(count), sequence.subspan(matched, count))) break;
@@ -682,7 +932,9 @@ namespace xtd
                         ++probe;
                         probe_offset = 0;
                     }
-                    if (matched == sequence.size()) return position{ m_begin_offset + segment_offset + start };
+
+                    if (matched == sequence.size())
+                        return position{ m_begin_offset + segment_offset + start };
                 }
                 segment_offset += segment.size();
             }
@@ -691,7 +943,8 @@ namespace xtd
         }
 
         [[nodiscard]]
-        position position_of_sequence(const std::string_view sequence) const {
+        position position_of_sequence(const std::string_view sequence) const
+        {
 
             return position_of_sequence(std::span<const std::byte>(
                 reinterpret_cast<const std::byte*>(sequence.data()),
@@ -703,29 +956,26 @@ namespace xtd
         std::size_t copy_to(std::span<std::byte> destination) const noexcept
         {
             const std::size_t target_size = std::min(destination.size(), m_size);
+            if (target_size == 0) return 0;
 
-            if (target_size == 0) {
-                return 0;
-            }
-
-            if (is_single_segment()) {
+            if (is_single_segment())
+            {
                 std::memmove(destination.data(), first_segment().data(), target_size);
                 return target_size;
             }
 
             std::size_t copied = 0;
-            for (const std::span<const std::byte>& segment : segments()) {
-                if (copied == target_size) {
-                    break;
-                }
+            for (const std::span<const std::byte>& segment : segments())
+            {
+                if (copied == target_size) break;
 
                 const std::size_t chunk_size = std::min(segment.size(), target_size - copied);
 
-                if (chunk_size != 0) {
+                if (chunk_size != 0)
+                {
                     std::memmove(destination.data() + copied, segment.data(), chunk_size);
+                    copied += chunk_size;
                 }
-
-                copied += chunk_size;
             }
 
             return copied;
@@ -735,10 +985,8 @@ namespace xtd
         [[nodiscard]]
         std::size_t copy_to(std::byte* destination, const std::size_t destination_size) const
         {
-            if (!(destination != nullptr || destination_size == 0)) {
-                throw std::invalid_argument(
-                    "destination must not be null when destination_size > 0");
-            }
+            if (!(destination != nullptr || destination_size == 0))
+                throw std::invalid_argument("destination must not be null when destination_size > 0");
 
             return copy_to(std::span<std::byte>{ destination, destination_size});
         }
@@ -758,10 +1006,8 @@ namespace xtd
         bool copy_to(T& destination) const
         {
             const std::size_t destination_size = sizeof(T);
-            if (destination_size > m_size) {
-                throw std::out_of_range(
-                    "buffer size is smaller than the size of the destination type");
-            }
+            if (destination_size > m_size)
+                throw std::out_of_range("buffer size is smaller than the size of the destination type");
 
             return copy_to(std::as_writable_bytes(std::span<T, 1>{&destination, 1})) == destination_size;
         }
@@ -778,10 +1024,9 @@ namespace xtd
 
         std::string_view as_string_view() const
         {
-            if (!is_single_segment()) {
-                throw std::logic_error(
-                    "buffer must be a single segment to convert to string_view");
-            }
+            if (!is_single_segment())
+                throw std::logic_error("buffer must be a single segment to convert to string_view");
+
             return std::string_view{ reinterpret_cast<const char*>(first_segment().data()), m_size };
         }
 
@@ -790,261 +1035,21 @@ namespace xtd
         {
             if (empty()) return {};
 
-            if (is_single_segment()) {
+            if (is_single_segment())
                 return std::string{ reinterpret_cast<const char*>(first_segment().data()), m_size };
-            }
 
             std::string result;
             result.reserve(m_size);
-            for (const std::span<const std::byte>& segment : segments()) {
+            for (const std::span<const std::byte>& segment : segments())
                 result.append(reinterpret_cast<const char*>(segment.data()), segment.size());
-            }
 
             return result;
         }
     };
 
-// =============================================================================
-// data_segment_storage
-// =============================================================================
-
-    class data_segment_storage final
-    {
-    private:
-        const std::size_t m_segment_size;
-        const std::size_t m_max_pool_size;
-        const std::size_t m_total_size;
-
-        std::byte* const m_storage;
-        std::byte* const m_end;
-
-        std::byte* m_head;
-        std::byte* m_tail;
-
-        std::size_t m_active_buffers{ 0 };
-
-#ifdef PRINT_STATS
-        std::size_t m_total_allocations{ 0 };
-        std::size_t m_total_deallocations{ 0 };
-        std::size_t m_reused_buffers{ 0 };
-        std::size_t m_failed_allocations{ 0 };
-        std::size_t m_peak_active_buffers{ 0 };
-#endif
-
-        [[nodiscard]]
-        static std::size_t calculate_total_size(const std::size_t buffer_size, const std::size_t max_pool_size)
-        {
-            if (buffer_size == 0 || max_pool_size == 0) {
-                throw std::invalid_argument("arena buffer size and capacity must be > 0");
-            }
-            if (max_pool_size > std::numeric_limits<std::size_t>::max() / buffer_size) {
-                throw std::length_error("arena size exceeds size_t");
-            }
-            return buffer_size * max_pool_size;
-        }
-
-        [[nodiscard]]
-        std::byte* advance(std::byte* pointer) const noexcept
-        {
-            pointer += m_segment_size;
-            if (pointer == m_end) {
-                return m_storage;
-            }
-            return pointer;
-        }
-
-    public:
-        [[nodiscard]]
-        std::span<std::byte> acquire()
-        {
-            if (m_active_buffers == m_max_pool_size) {
-#ifdef PRINT_STATS
-                ++m_failed_allocations;
-#endif
-                throw std::bad_alloc{};
-            }
-
-            std::byte* const buffer = m_head;
-            m_head = advance(m_head);
-            ++m_active_buffers;
-
-#ifdef PRINT_STATS
-            ++m_total_allocations;
-
-            if (m_total_allocations > m_max_pool_size) {
-                ++m_reused_buffers;
-            }
-
-            m_peak_active_buffers =
-                std::max(m_peak_active_buffers, m_active_buffers);
-#endif
-
-            return { buffer, m_segment_size };
-        }
-
-        void release(std::span<std::byte> slot)
-        {
-            if (m_active_buffers == 0 || slot.data() != m_tail || slot.size() != m_segment_size) {
-                throw std::invalid_argument("arena slots must be released in allocation order");
-            }
-            m_tail = advance(m_tail);
-            --m_active_buffers;
-
-#ifdef PRINT_STATS
-            ++m_total_deallocations;
-#endif
-        }
-
-        data_segment_storage(const data_segment_storage&) = delete;
-        data_segment_storage& operator=(const data_segment_storage&) = delete;
-
-        data_segment_storage(data_segment_storage&&) = delete;
-        data_segment_storage& operator=(data_segment_storage&&) = delete;
-
-        explicit data_segment_storage(const std::size_t buffer_size, const std::size_t max_pool_size)
-            : m_segment_size{ buffer_size }
-            , m_max_pool_size{ max_pool_size }
-            , m_total_size{ calculate_total_size(buffer_size, max_pool_size) }
-            , m_storage{ static_cast<std::byte*>(::operator new(m_total_size)) }
-            , m_end{ m_storage + m_total_size }
-            , m_head{ m_storage }
-            , m_tail{ m_storage }
-        {}
-
-        ~data_segment_storage()
-        {
-#ifdef PRINT_STATS
-            try {
-                std::println("data_segment_storage usage:");
-                std::println(
-                    "  buffer size:         {}",
-                    m_segment_size);
-                std::println(
-                    "  arena capacity:      {}",
-                    m_max_pool_size);
-                std::println(
-                    "  arena bytes:         {}",
-                    m_total_size);
-                std::println(
-                    "  total allocations:   {}",
-                    m_total_allocations);
-                std::println(
-                    "  total deallocations: {}",
-                    m_total_deallocations);
-                std::println(
-                    "  reused buffers:      {}",
-                    m_reused_buffers);
-                std::println(
-                    "  failed allocations:  {}",
-                    m_failed_allocations);
-                std::println(
-                    "  peak active:         {}",
-                    m_peak_active_buffers);
-                std::println(
-                    "  active at shutdown:  {}",
-                    m_active_buffers);
-            }
-            catch (...) {
-            }
-#endif
-
-            assert(m_active_buffers == 0);
-            ::operator delete(m_storage);
-        }
-    };
-
-// =============================================================================
-// data_segment (internal storage unit)
-// =============================================================================
-
-    struct data_segment
-    {
-    private:
-        data_segment_storage& m_resource;
-        const std::span<std::byte> m_buffer;
-        std::span<std::byte> m_writable_span;
-        std::span<const std::byte> m_readable_span;
-
-    public:
-        explicit data_segment(data_segment_storage& resource)
-            : m_resource{ resource }
-            , m_buffer{ resource.acquire() }
-            , m_writable_span{ m_buffer }
-            , m_readable_span{ m_buffer.data(), std::size_t{ 0 } }
-        {}
-
-        ~data_segment()
-        {
-            m_resource.release(m_buffer);
-        }
-
-        data_segment(const data_segment&) = delete;
-        data_segment& operator=(const data_segment&) = delete;
-
-        data_segment(data_segment&&) = delete;
-        data_segment& operator=(data_segment&&) = delete;
-
-        [[nodiscard]]
-        std::size_t capacity() const noexcept
-        {
-            return m_buffer.size();
-        }
-
-        [[nodiscard]]
-        std::size_t readable_size() const noexcept
-        {
-            return m_readable_span.size();
-        }
-
-        [[nodiscard]]
-        std::span<const std::byte> readable_bytes() const noexcept
-        {
-            return m_readable_span;
-        }
-
-        [[nodiscard]]
-        std::size_t writable_size() const noexcept
-        {
-            return m_writable_span.size();
-        }
-
-        [[nodiscard]]
-        std::span<std::byte> writable_bytes() noexcept
-        {
-            return m_writable_span;
-        }
-
-        void advance_read(const std::size_t size)
-        {
-            if (size > m_readable_span.size()) {
-                throw std::out_of_range{
-                    "consume size exceeds readable size"
-                };
-            }
-
-            m_readable_span = m_readable_span.subspan(size);
-        }
-
-        [[nodiscard]]
-        bool full() const noexcept
-        {
-            return m_writable_span.empty();
-        }
-
-        [[nodiscard]]
-        std::size_t copy_from(const std::byte* const source, const std::size_t size) noexcept
-        {
-            const std::size_t to_copy_size = std::min(m_writable_span.size(), size);
-            std::memcpy(m_writable_span.data(), source, to_copy_size);
-            m_readable_span = { m_readable_span.data(), m_readable_span.size() + to_copy_size };
-            m_writable_span = m_writable_span.subspan(to_copy_size);
-            return to_copy_size;
-        }
-    };
-
-// =============================================================================
-// read_result
-// =============================================================================
+    // =============================================================================
+    // read_result
+    // =============================================================================
 
     struct read_result
     {
@@ -1056,8 +1061,10 @@ namespace xtd
         static segmented_byte_view make_readable_view(const std::deque<data_segment>& segments)
         {
             segmented_byte_view result;
-            for (const data_segment& segment : segments) {
-                if (segment.readable_size() != 0) {
+            for (const data_segment& segment : segments)
+            {
+                if (segment.readable_size() != 0)
+                {
                     if (result.empty()) result.reserve_segments(segments.size());
                     result.append_segment(segment.readable_bytes());
                 }
@@ -1078,7 +1085,8 @@ namespace xtd
             : m_buffer{}
             , m_completed(false)
             , m_cancelled(cancelled)
-        {}
+        {
+        }
 
         read_result() = delete;
         read_result(const read_result&) = delete;
@@ -1109,11 +1117,12 @@ namespace xtd
         }
     };
 
-// =============================================================================
-// pipeline
-// =============================================================================
+    // =============================================================================
+    // pipeline
+    // =============================================================================
 
-    struct pipe_options {
+    struct pipe_options
+    {
         std::size_t buffer_size = 1024 * 4;
         std::size_t resume_writer_threshold = 1024 * 32;
         std::size_t pause_writer_threshold = 1024 * 128;
@@ -1205,9 +1214,8 @@ namespace xtd
         [[nodiscard]]
         std::size_t writer_available_capacity() const noexcept
         {
-            if (has_writable_tail()) {
+            if (has_writable_tail())
                 return m_segments.back().writable_size();
-            }
 
             return segment_allocation_capacity() >= m_buffer_size
                 ? m_buffer_size
@@ -1228,19 +1236,16 @@ namespace xtd
 
         void check_read_state() const
         {
-            if (m_has_pending_read || m_active_reads != 0) {
+            if (m_has_pending_read || m_active_reads != 0)
                 throw std::logic_error("advance(consumed, examined) must be called before the next read");
-            }
-            if (m_reader_completed) {
+
+            if (m_reader_completed)
                 throw std::logic_error("pipeline reader is completed");
-            }
         }
 
         read_result make_read_result()
         {
-            if (m_writer_error) {
-                std::rethrow_exception(m_writer_error);
-            }
+            if (m_writer_error) std::rethrow_exception(m_writer_error);
             const bool cancelled = std::exchange(m_cancel_pending_read, false);
             read_result result(m_segments, m_writer_completed, m_pending_read_size, cancelled);
             m_has_pending_read = true;
@@ -1251,12 +1256,12 @@ namespace xtd
         {
             std::unique_lock lock{ m_mutex };
             check_read_state();
-            if (!m_writer_completed && min_size > (m_pause_writer_threshold / m_buffer_size) * m_buffer_size) {
+            if (!m_writer_completed && min_size > (m_pause_writer_threshold / m_buffer_size) * m_buffer_size)
                 throw std::length_error("minimum read size exceeds pipeline capacity");
-            }
 
             ++m_active_reads;
-            struct read_guard {
+            struct read_guard
+            {
                 std::size_t& count;
                 ~read_guard() { --count; }
             } guard{ m_active_reads };
@@ -1265,18 +1270,21 @@ namespace xtd
             m_data_available.wait(lock, stop_token, data_available_predicate{ *this, min_size });
             m_reader_waiting = false;
 
-            if (m_reader_completed) {
+            if (m_reader_completed)
                 throw std::logic_error("pipeline reader is completed");
-            }
-            if (stop_token.stop_requested()) {
+
+            if (stop_token.stop_requested())
                 return read_result(true);
-            }
-            if (!m_writer_completed && !m_cancel_pending_read
+
+            if (!m_writer_completed
+                && !m_cancel_pending_read
                 && !(m_buffered_size > m_examined_size
-                    && (min_size == 0 || m_buffered_size >= min_size))) {
+                    && (min_size == 0 || m_buffered_size >= min_size)))
+            {
                 m_examined_size = 0;
                 throw std::length_error("read cannot progress within pipeline capacity; consume buffered data");
             }
+
             return make_read_result();
         }
 
@@ -1284,9 +1292,9 @@ namespace xtd
         {
             std::scoped_lock lock{ m_mutex };
             check_read_state();
-            if (!m_writer_completed && !m_cancel_pending_read && m_buffered_size <= m_examined_size) {
+            if (!m_writer_completed && !m_cancel_pending_read && m_buffered_size <= m_examined_size)
                 return std::nullopt;
-            }
+
             return make_read_result();
         }
 
@@ -1295,33 +1303,30 @@ namespace xtd
             const std::size_t consumed_offset = consumed.sequence_offset();
             const std::size_t examined_offset = examined.sequence_offset();
 
-            if (consumed_offset > examined_offset) {
+            if (consumed_offset > examined_offset)
                 throw std::invalid_argument("consumed must be <= examined");
-            }
 
             std::unique_lock lock{ m_mutex };
 
-            if (m_reader_completed) {
+            if (m_reader_completed)
                 throw std::logic_error("pipeline reader is completed");
-            }
 
-            if (!m_has_pending_read) {
+            if (!m_has_pending_read)
                 throw std::logic_error("advance called without a pending read");
-            }
 
-            if (examined_offset > m_pending_read_size) {
-                throw std::out_of_range(
-                    "examined exceeds the most recent read buffer length");
-            }
+            if (examined_offset > m_pending_read_size)
+                throw std::out_of_range("examined exceeds the most recent read buffer length");
 
             const bool was_paused = m_writer_paused;
             std::size_t remaining_consumed = consumed_offset;
 
-            while (remaining_consumed > 0) {
+            while (remaining_consumed > 0)
+            {
                 data_segment& head = m_segments.front();
                 const std::size_t readable_size = head.readable_size();
 
-                if (remaining_consumed < readable_size) {
+                if (remaining_consumed < readable_size)
+                {
                     head.advance_read(remaining_consumed);
                     m_buffered_size -= remaining_consumed;
                     break;
@@ -1336,22 +1341,21 @@ namespace xtd
 
             m_examined_size = examined_offset - consumed_offset;
 
-            if (m_writer_paused && should_resume_writer()) {
+            if (m_writer_paused && should_resume_writer())
                 m_writer_paused = false;
-            }
 
             m_pending_read_size = 0;
             m_has_pending_read = false;
 
             const bool notify = (was_paused && !m_writer_paused);
             lock.unlock();
-            if (notify) {
-                m_space_available.notify_one();
-            }
+            if (notify) m_space_available.notify_one();
         }
 
-        data_segment& get_segment() {
-            if (m_segments.empty() || m_segments.back().full()) {
+        data_segment& get_segment()
+        {
+            if (m_segments.empty() || m_segments.back().full())
+            {
                 m_segments.emplace_back(m_allocator);
                 m_actual_buffered_size += m_buffer_size;
             }
@@ -1360,65 +1364,71 @@ namespace xtd
 
         std::size_t write(std::span<const std::byte> data, std::stop_token stop_token)
         {
-            if (data.size() == 0) {
-                return 0;
-            }
+            if (data.size() == 0) return 0;
 
             std::size_t copied = 0;
             {
                 std::scoped_lock lock{ m_mutex };
                 ++m_active_writes;
             }
-            struct write_guard {
+
+            struct write_guard
+            {
                 pipeline& state;
-                ~write_guard() {
+                ~write_guard()
+                {
                     std::scoped_lock lock{ state.m_mutex };
                     --state.m_active_writes;
                 }
             } guard{ *this };
 
-            while (!data.empty()) {
+            while (!data.empty())
+            {
                 bool notify_data_available = false;
 
                 std::unique_lock lock{ m_mutex };
-                if (m_reader_error) {
+
+                if (m_reader_error)
                     std::rethrow_exception(m_reader_error);
-                }
-                if (is_any_completed()) {
+
+                if (is_any_completed())
                     throw std::logic_error("pipeline is completed");
-                }
-                if (m_writer_paused && !m_cancel_pending_write && !stop_token.stop_requested()) {
+
+                if (m_writer_paused && !m_cancel_pending_write && !stop_token.stop_requested())
+                {
                     m_writer_waiting = true;
                     m_data_available.notify_one();
                     m_space_available.wait(lock, stop_token, space_available_predicate{ *this });
                     m_writer_waiting = false;
                 }
-                if (m_reader_error) {
+
+                if (m_reader_error)
                     std::rethrow_exception(m_reader_error);
-                }
-                if (is_any_completed()) {
+
+                if (is_any_completed())
                     throw std::logic_error("pipeline is completed");
-                }
-                if (stop_token.stop_requested() || std::exchange(m_cancel_pending_write, false)) {
+
+                if (stop_token.stop_requested() || std::exchange(m_cancel_pending_write, false))
                     return copied;
-                }
 
-                while (!data.empty() && !m_writer_paused) {
-                    if (is_any_completed()) {
+                while (!data.empty() && !m_writer_paused)
+                {
+                    if (is_any_completed())
                         throw std::logic_error("pipeline is completed");
-                    }
 
-                    if (stop_token.stop_requested()) {
+                    if (stop_token.stop_requested())
+                    {
                         lock.unlock();
-                        if (notify_data_available) {
+                        if (notify_data_available)
                             m_data_available.notify_one();
-                        }
+
                         return copied;
                     }
 
                     const std::size_t available_capacity = writer_available_capacity();
 
-                    if (available_capacity == 0) {
+                    if (available_capacity == 0)
+                    {
                         m_writer_paused = true;
                         break;
                     }
@@ -1430,29 +1440,29 @@ namespace xtd
                     m_buffered_size += copy_size;
                     copied += copy_size;
 
-                    if (m_reader_waiting) {
-                        notify_data_available = true;
-                    }
+                    if (m_reader_waiting) notify_data_available = true;
 
-                    if (should_pause_writer()) {
+                    if (should_pause_writer())
+                    {
                         m_writer_paused = true;
                         notify_data_available = m_reader_waiting;
                     }
                 }
 
                 lock.unlock();
-                if (notify_data_available) {
+                if (notify_data_available)
                     m_data_available.notify_one();
-                }
             }
 
             return copied;
         }
 
-        void complete_writer(std::exception_ptr error = {}) {
+        void complete_writer(std::exception_ptr error = {})
+        {
             {
                 std::scoped_lock lock(m_mutex);
-                if (!m_writer_completed) {
+                if (!m_writer_completed)
+                {
                     m_writer_error = std::move(error);
                     m_writer_completed = true;
                 }
@@ -1463,10 +1473,12 @@ namespace xtd
             m_space_available.notify_all();
         }
 
-        void complete_reader(std::exception_ptr error = {}) {
+        void complete_reader(std::exception_ptr error = {})
+        {
             {
                 std::scoped_lock lock{ m_mutex };
-                if (!m_reader_completed) {
+                if (!m_reader_completed)
+                {
                     m_reader_error = std::move(error);
                     m_reader_completed = true;
                 }
@@ -1481,7 +1493,8 @@ namespace xtd
             m_data_available.notify_all();
         }
 
-        void cancel_read() {
+        void cancel_read()
+        {
             {
                 std::scoped_lock lock{ m_mutex };
                 m_cancel_pending_read = true;
@@ -1489,7 +1502,8 @@ namespace xtd
             m_data_available.notify_all();
         }
 
-        void cancel_write() {
+        void cancel_write()
+        {
             {
                 std::scoped_lock lock{ m_mutex };
                 m_cancel_pending_write = true;
@@ -1499,7 +1513,8 @@ namespace xtd
 
         // ----- ctor validation helpers -----
         struct validated_options_tag
-        {};
+        {
+        };
 
         struct validated_options
         {
@@ -1512,23 +1527,19 @@ namespace xtd
         [[nodiscard]]
         static validated_options validate_options(const pipe_options& options)
         {
-            if (options.buffer_size == 0) {
+            if (options.buffer_size == 0)
                 throw std::invalid_argument("buffer_size must be > 0");
-            }
 
-            if (options.pause_writer_threshold < options.buffer_size) {
+            if (options.pause_writer_threshold < options.buffer_size)
                 throw std::invalid_argument("pause_writer_threshold must be >= buffer_size");
-            }
 
-            if (options.resume_writer_threshold > options.pause_writer_threshold) {
-                throw std::invalid_argument(
-                    "resume_writer_threshold must be <= pause_writer_threshold");
-            }
+            if (options.resume_writer_threshold > options.pause_writer_threshold)
+                throw std::invalid_argument("resume_writer_threshold must be <= pause_writer_threshold");
 
-            const std::size_t max_pooled_segments =
-                options.pause_writer_threshold / options.buffer_size;
+            const std::size_t max_pooled_segments = options.pause_writer_threshold / options.buffer_size;
 
-            return {
+            return
+            {
                 .buffer_size = options.buffer_size,
                 .pause_writer_threshold = options.pause_writer_threshold,
                 .resume_writer_threshold = options.resume_writer_threshold,
@@ -1541,7 +1552,8 @@ namespace xtd
             , m_pause_writer_threshold(options.pause_writer_threshold)
             , m_resume_writer_threshold(options.resume_writer_threshold)
             , m_buffer_size(options.buffer_size)
-        {}
+        {
+        }
 
     public:
         pipeline(const pipeline&) = delete;
@@ -1549,27 +1561,30 @@ namespace xtd
         pipeline(pipeline&&) = delete;
         pipeline& operator=(pipeline&&) = delete;
 
-        ~pipeline() {
+        ~pipeline()
+        {
             complete_writer();
             complete_reader();
-            while (!m_segments.empty()) {
+            while (!m_segments.empty())
+            {
                 m_segments.pop_front();
             }
         }
 
         explicit pipeline(pipe_options options = {})
             : pipeline(validate_options(options), validated_options_tag{})
-        {}
+        {
+        }
 
         void reset()
         {
             std::scoped_lock lock{ m_mutex };
-            if (!m_writer_completed || !m_reader_completed || m_active_reads != 0 || m_active_writes != 0) {
+            if (!m_writer_completed || !m_reader_completed || m_active_reads != 0 || m_active_writes != 0)
                 throw std::logic_error("both endpoints must be completed and operations finished before reset");
-            }
-            while (!m_segments.empty()) {
+
+            while (!m_segments.empty())
                 m_segments.pop_front();
-            }
+
             m_buffered_size = 0;
             m_actual_buffered_size = 0;
             m_examined_size = 0;
@@ -1587,27 +1602,27 @@ namespace xtd
         }
     };
 
-// =============================================================================
-// pipe_writer
-// =============================================================================
+    // =============================================================================
+    // pipe_writer
+    // =============================================================================
 
-    class pipe_writer {
+    class pipe_writer
+    {
     private:
         pipeline& m_state;
 
     public:
         explicit pipe_writer(pipeline& state)  noexcept
             : m_state(state)
-        {}
+        {
+        }
 
         // Writes binary data into the pipeline.
         // data: Pointer to the bytes to write.
         // length: Number of bytes to write.
         std::size_t write(const std::byte* data, std::size_t length, std::stop_token stop_token = {})
         {
-            if (data == nullptr && length > 0) {
-                return 0;
-            }
+            if (data == nullptr && length > 0) return 0;
             return m_state.write(std::span<const std::byte>{data, length}, stop_token);
         }
 
@@ -1641,9 +1656,9 @@ namespace xtd
         }
     };
 
-// =============================================================================
-// pipe_reader
-// =============================================================================
+    // =============================================================================
+    // pipe_reader
+    // =============================================================================
 
     class pipe_reader
     {
@@ -1653,7 +1668,8 @@ namespace xtd
     public:
         explicit pipe_reader(pipeline& state) noexcept
             : m_state(state)
-        {}
+        {
+        }
 
         // Reads currently available data from the pipeline.
         // Returns a read result containing the buffer and completion status.
@@ -1665,50 +1681,57 @@ namespace xtd
         // Reads at least min_size bytes from the pipeline, blocking until available or completed.
         // min_size: Minimum number of bytes to read.
         // Returns a read result containing the buffer and completion status.
-        read_result read_at_least(const std::size_t min_size, std::stop_token stop_token = {}) const {
+        read_result read_at_least(const std::size_t min_size, std::stop_token stop_token = {}) const
+        {
             return m_state.read_at_least(min_size, stop_token);
         }
 
         [[nodiscard]]
-        std::optional<read_result> try_read() const {
+        std::optional<read_result> try_read() const
+        {
             return m_state.try_read();
         }
 
-        void cancel_pending_read() {
+        void cancel_pending_read()
+        {
             m_state.cancel_read();
         }
 
         // Advances the reader by consumed and examined positions from the most recent read buffer.
         // consumed: The position up to which data has been consumed.
         // examined: The position up to which data has been examined.
-        void advance(const position& consumed, const position& examined) {
+        void advance(const position& consumed, const position& examined)
+        {
             m_state.advance(consumed, examined);
         }
 
         // Advances the reader by a single position for both consumed and examined.
         // consumed: The position treated as both consumed and examined.
-        void advance(const position& consumed) {
+        void advance(const position& consumed)
+        {
             m_state.advance(consumed, consumed);
         }
 
         // Advances the reader using the sequence boundaries as consumed and examined positions.
         // sequence: The sequence whose begin/end define consumed/examined.
-        void advance(const segmented_byte_view& sequence) {
+        void advance(const segmented_byte_view& sequence)
+        {
             m_state.advance(sequence.begin(), sequence.end());
         }
 
         // Completes the reader, clears buffered state, and wakes waiting writers/readers.
-        void complete(std::exception_ptr error = {}) {
+        void complete(std::exception_ptr error = {})
+        {
             m_state.complete_reader(std::move(error));
         }
     };
 
-// =============================================================================
-// pipe_utils
-// =============================================================================
+    // =============================================================================
+    // pipe_utils
+    // =============================================================================
 
-    // A readable byte stream: reads up to `size` bytes into `buffer` and returns the number of bytes
-    // read (> 0), 0 at end of stream, or a negative value on error.
+        // A readable byte stream: reads up to `size` bytes into `buffer` and returns the number of bytes
+        // read (> 0), 0 at end of stream, or a negative value on error.
     template<typename Source>
     concept byte_source =
         std::move_constructible<Source> &&
@@ -1722,43 +1745,43 @@ namespace xtd
         // writer: Destination pipeline writer.
         // chunkSize: Read chunk size in bytes.
         // Returns a joinable thread performing the file copy.
-        static std::thread threaded_copy_file_from_path(const std::string& path, pipe_writer& writer, const std::size_t chunkSize = 4096) {
-            if (chunkSize == 0) {
+        static std::thread threaded_copy_file_from_path(const std::string& path, pipe_writer& writer, const std::size_t chunkSize = 4096)
+        {
+            if (chunkSize == 0)
                 throw std::invalid_argument("chunk size must be greater than zero");
-            }
 
             {
                 std::ifstream probe(path, std::ios::binary);
-                if (!probe) {
-                    throw std::ios_base::failure("failed to open file");
-                }
+                if (!probe) throw std::ios_base::failure("failed to open file");
             }
 
-            return std::thread([path, &writer, chunkSize]() {
-                try {
+            return std::thread([path, &writer, chunkSize]()
+            {
+                try
+                {
                     std::ifstream in(path, std::ios::binary);
-                    if (!in) {
-                        throw std::ios_base::failure("failed to open file");
-                    }
+                    if (!in) throw std::ios_base::failure("failed to open file");
 
                     std::vector<std::byte> buffer(chunkSize);
-                    while (true) {
+                    while (true)
+                    {
                         in.read(reinterpret_cast<char*>(buffer.data()), static_cast<std::streamsize>(buffer.size()));
                         const auto readCount = static_cast<std::size_t>(in.gcount());
-                        if (readCount > 0) {
+                        if (readCount > 0)
                             writer.write(buffer.data(), readCount);
-                        }
-                        if (in.bad() || (in.fail() && !in.eof())) {
+
+                        if (in.bad() || (in.fail() && !in.eof()))
                             throw std::ios_base::failure("failed to read file");
-                        }
+
                         if (in.eof()) break;
                     }
                     writer.complete();
                 }
-                catch (...) {
+                catch (...)
+                {
                     writer.complete(std::current_exception());
                 }
-                });
+            });
         }
 
         // Starts a background thread that copies bytes from any byte source into the given pipeline
@@ -1773,30 +1796,35 @@ namespace xtd
         template<byte_source Source>
         static std::thread threaded_copy_from(Source source, pipe_writer& writer, std::size_t chunkSize = 4096)
         {
-            if (chunkSize == 0) {
+            if (chunkSize == 0)
                 throw std::invalid_argument("chunk size must be greater than zero");
-            }
 
-            return std::thread([source = std::move(source), &writer, chunkSize]() mutable {
-                try {
+            return std::thread([source = std::move(source), &writer, chunkSize]() mutable
+            {
+                try
+                {
                     std::vector<std::byte> buffer(chunkSize);
-                    while (true) {
+                    while (true)
+                    {
                         const std::ptrdiff_t readCount = std::invoke(source, buffer.data(), buffer.size());
-                        if (readCount < 0) {
+                        if (readCount < 0)
                             throw std::runtime_error("byte source failed");
-                        }
-                        if (readCount == 0) break;
-                        if (static_cast<std::size_t>(readCount) > buffer.size()) {
+
+                        if (readCount == 0)
+                            break;
+
+                        if (static_cast<std::size_t>(readCount) > buffer.size())
                             throw std::length_error("byte source returned more than the buffer size");
-                        }
+
                         writer.write(buffer.data(), static_cast<std::size_t>(readCount));
                     }
                     writer.complete();
                 }
-                catch (...) {
+                catch (...)
+                {
                     writer.complete(std::current_exception());
                 }
-                });
+            });
         }
     };
 
