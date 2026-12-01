@@ -42,7 +42,7 @@ private:
         m_latch.count_down();
         while (const xtd::read_result result = m_reader.read())
         {
-            const xtd::segmented_byte_view buffer = result.buffer();
+            const xtd::segmented_byte_view& buffer = result.buffer();
             total_bytes_read += buffer.size();
             m_reader.advance(buffer.end());
 

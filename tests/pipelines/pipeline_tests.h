@@ -1396,6 +1396,9 @@ TEST_CASE_METHOD(PipelineTests, "Writer: write before advance appends into the s
 
         // second write happens while the consumer still holds the read buffer
         writer.write("more");
+        CHECK(result.buffer().to_string() == "test");
+        CHECK(buffer.to_string() == "test");
+        CHECK(result.buffer().segment_count() == 1);
 
         // consume nothing, examine nothing → next read returns all buffered data
         reader.advance(buffer.begin(), buffer.begin());
@@ -1414,6 +1417,48 @@ TEST_CASE_METHOD(PipelineTests, "Writer: write before advance appends into the s
 }
 
 
+TEST_CASE_METHOD(PipelineTests, "pipeline: advancing a snapshot preserves later writes to its tail", "[pipeline]")
+{
+    xtd::pipeline pipeline({.buffer_size = 8, .resume_writer_threshold = 16, .pause_writer_threshold = 16});
+    xtd::pipe_writer writer(pipeline);
+    xtd::pipe_reader reader(pipeline);
+    REQUIRE(writer.write("abc") == 3);
+    const auto first = reader.read();
+    REQUIRE(writer.write("defghij") == 7);
+    CHECK(first.buffer().to_string() == "abc");
+    reader.advance(first.buffer().end());
+    const auto second = reader.read();
+    CHECK(second.buffer().to_string() == "defghij");
+    CHECK(second.buffer().segment_count() == 2);
+    reader.advance(second.buffer().end());
+}
+
+TEST_CASE_METHOD(PipelineTests, "pipeline: snapshot chain stays stable during concurrent writes", "[pipeline]")
+{
+    xtd::pipeline pipeline({.buffer_size = 8, .resume_writer_threshold = 8192, .pause_writer_threshold = 8192});
+    xtd::pipe_writer writer(pipeline);
+    xtd::pipe_reader reader(pipeline);
+    REQUIRE(writer.write("abcdefghij") == 10);
+    const auto result = reader.read();
+    const auto snapshot = result.buffer();
+    const auto slice = snapshot.slice(3, 5);
+    auto writing = std::async(std::launch::async, [&writer] {
+        return writer.write(std::string(4096, 'x'));
+    });
+    for (int i = 0; i < 1000; ++i) {
+        CHECK(snapshot.to_string() == "abcdefghij");
+        CHECK(snapshot.segment_count() == 2);
+        CHECK(slice.to_string() == "defgh");
+    }
+    CHECK(writing.get() == 4096);
+    CHECK(snapshot.to_string() == "abcdefghij");
+    reader.advance(snapshot.begin());
+    const auto next = reader.read();
+    CHECK(next.buffer().size() == 4106);
+    CHECK(next.buffer().slice(0, 10).to_string() == "abcdefghij");
+    reader.advance(next.buffer().end());
+}
+
 TEST_CASE_METHOD(PipelineTests, "Writer: write before advance allocates a new segment when current segment is full", "[pipeline]")
 {
 
@@ -1431,6 +1476,9 @@ TEST_CASE_METHOD(PipelineTests, "Writer: write before advance allocates a new se
         CHECK(buffer.segment_count() == 1);
 
         writer.write("more"); // segment A is full → new segment B is allocated
+        CHECK(result.buffer().to_string() == "test");
+        CHECK(buffer.to_string() == "test");
+        CHECK(result.buffer().segment_count() == 1);
 
         reader.advance(buffer.begin(), buffer.begin());
     }

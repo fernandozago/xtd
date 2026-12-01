@@ -31,6 +31,7 @@
 #include <exception>
 #include <fstream>
 #include <functional>
+#include <iterator>
 #include <limits>
 #include <memory>
 #include <mutex>
@@ -216,9 +217,99 @@ private:
         std::size_t end;
     };
 
-    std::vector<std::span<const std::byte>> m_segments;
-    std::size_t m_begin_offset;
-    std::size_t m_size;
+    using segment = std::span<const std::byte>;
+    static constexpr std::size_t npos = std::numeric_limits<std::size_t>::max();
+    struct node {
+        segment bytes;
+        std::size_t previous;
+        std::size_t next;
+    };
+
+    std::shared_ptr<std::vector<node>> m_nodes;
+    std::size_t m_first = npos;
+    std::size_t m_last = npos;
+    std::size_t m_first_offset = 0;
+    std::size_t m_last_end = 0;
+    std::size_t m_count = 0;
+    std::size_t m_begin_offset = 0;
+    std::size_t m_size = 0;
+
+public:
+    class segment_range {
+        friend struct segmented_byte_view;
+        std::shared_ptr<std::vector<node>> m_nodes;
+        std::size_t m_first;
+        std::size_t m_last;
+        std::size_t m_first_offset;
+        std::size_t m_last_end;
+        std::size_t m_count;
+
+        explicit segment_range(const segmented_byte_view& view) noexcept
+            : m_nodes(view.m_nodes), m_first(view.m_first), m_last(view.m_last)
+            , m_first_offset(view.m_first_offset), m_last_end(view.m_last_end), m_count(view.m_count) {}
+    public:
+        class iterator {
+            friend class segment_range;
+            const segment_range* m_range = nullptr;
+            std::size_t m_index = npos;
+            iterator(const segment_range* range, std::size_t index) noexcept : m_range(range), m_index(index) {}
+        public:
+            using value_type = segment;
+            using difference_type = std::ptrdiff_t;
+            using iterator_category = std::bidirectional_iterator_tag;
+            using iterator_concept = std::bidirectional_iterator_tag;
+            iterator() = default;
+            segment operator*() const noexcept {
+                const segment bytes = (*m_range->m_nodes)[m_index].bytes;
+                const std::size_t start = m_index == m_range->m_first ? m_range->m_first_offset : 0;
+                const std::size_t end = m_index == m_range->m_last ? m_range->m_last_end : bytes.size();
+                return bytes.subspan(start, end - start);
+            }
+            iterator& operator++() noexcept {
+                m_index = m_index == m_range->m_last ? npos : (*m_range->m_nodes)[m_index].next;
+                return *this;
+            }
+            iterator operator++(int) noexcept { auto copy = *this; ++*this; return copy; }
+            iterator& operator--() noexcept {
+                m_index = m_index == npos ? m_range->m_last : (*m_range->m_nodes)[m_index].previous;
+                return *this;
+            }
+            iterator operator--(int) noexcept { auto copy = *this; --*this; return copy; }
+            bool operator==(const iterator&) const noexcept = default;
+        };
+        [[nodiscard]] std::size_t size() const noexcept { return m_count; }
+        [[nodiscard]] bool empty() const noexcept { return m_count == 0; }
+        [[nodiscard]] iterator begin() const noexcept { return {this, m_first}; }
+        [[nodiscard]] iterator end() const noexcept { return {this, npos}; }
+        [[nodiscard]] auto rbegin() const noexcept { return std::make_reverse_iterator(end()); }
+        [[nodiscard]] auto rend() const noexcept { return std::make_reverse_iterator(begin()); }
+        [[nodiscard]] segment front() const noexcept { return *begin(); }
+        [[nodiscard]] segment operator[](std::size_t index) const noexcept {
+            auto it = begin();
+            while (index-- != 0) ++it;
+            return *it;
+        }
+    };
+
+private:
+    void reserve_segments(std::size_t count) {
+        if (count != 0) {
+            m_nodes = std::make_shared<std::vector<node>>();
+            m_nodes->reserve(count);
+        }
+    }
+
+    void append_segment(segment item) {
+        if (!m_nodes) m_nodes = std::make_shared<std::vector<node>>();
+        const std::size_t index = m_nodes->size();
+        m_nodes->push_back({item, m_last, npos});
+        if (m_last != npos) (*m_nodes)[m_last].next = index;
+        else m_first = index;
+        m_last = index;
+        m_last_end = item.size();
+        ++m_count;
+        m_size += item.size();
+    }
 
     [[nodiscard]]
     std::size_t end_offset() const noexcept
@@ -295,76 +386,61 @@ private:
         };
     }
 
-    [[nodiscard]]
-    std::vector<std::span<const std::byte>> make_slice_segments(const std::size_t slice_begin, const std::size_t slice_end) const
-    {
-        validate_slice_range(slice_begin, slice_end);
-
-        std::vector<std::span<const std::byte>> result;
-
-        if (slice_begin == slice_end) {
-            return result;
-        }
-
-        result.reserve(m_segments.size());
-
-        std::size_t segment_begin = m_begin_offset;
-
-        for (const std::span<const std::byte>& segment : m_segments) {
-            const std::size_t segment_end = segment_begin + segment.size();
-
-            if (segment_end <= slice_begin) {
-                segment_begin = segment_end;
-                continue;
-            }
-
-            if (segment_begin >= slice_end) {
-                break;
-            }
-
-            const std::size_t overlap_begin = std::max(segment_begin, slice_begin);
-            const std::size_t overlap_end = std::min(segment_end, slice_end);
-
-            result.emplace_back(
-                segment.subspan(
-                    overlap_begin - segment_begin,
-                    overlap_end - overlap_begin
-                )
-            );
-
-            segment_begin = segment_end;
-        }
-
-        return result;
-    }
-
     void slice_in_place_absolute(const slice_range& range)
     {
-        m_segments = make_slice_segments(range.begin, range.end);
+        validate_slice_range(range.begin, range.end);
+        std::size_t skip = range.begin - m_begin_offset;
+        std::size_t remaining = range.end - range.begin;
+        const std::size_t slice_size = remaining;
+        std::size_t first = npos;
+        std::size_t last = npos;
+        std::size_t first_offset = 0;
+        std::size_t last_end = 0;
+        std::size_t count = 0;
+        for (std::size_t index = m_first; index != npos && remaining != 0; index = (*m_nodes)[index].next) {
+            const auto bytes = (*m_nodes)[index].bytes;
+            const std::size_t start = index == m_first ? m_first_offset : 0;
+            const std::size_t end = index == m_last ? m_last_end : bytes.size();
+            const std::size_t available = end - start;
+            if (skip >= available) {
+                skip -= available;
+                continue;
+            }
+            const std::size_t offset = start + skip;
+            const std::size_t taken = std::min(remaining, end - offset);
+            if (count == 0) {
+                first = index;
+                first_offset = offset;
+            }
+            last = index;
+            last_end = offset + taken;
+            ++count;
+            remaining -= taken;
+            skip = 0;
+        }
+        if (slice_size == 0) m_nodes.reset();
+        m_first = first;
+        m_last = last;
+        m_first_offset = first_offset;
+        m_last_end = last_end;
+        m_count = count;
         m_begin_offset = range.begin;
-        m_size = range.end - range.begin;
+        m_size = slice_size;
     }
 
     explicit segmented_byte_view(const segmented_byte_view& source, const slice_range& range)
-        : m_segments(source.make_slice_segments(range.begin, range.end))
-        , m_begin_offset(range.begin)
-        , m_size(range.end - range.begin)
+        : segmented_byte_view(source)
     {
+        slice_in_place_absolute(range);
     }
 
-    explicit segmented_byte_view(std::vector<std::span<const std::byte>>&& segments, std::size_t size)
-        : m_segments(std::move(segments))
-        , m_begin_offset(0)
-        , m_size(size)
+    explicit segmented_byte_view(std::vector<std::span<const std::byte>>&& segments)
     {
+        reserve_segments(segments.size());
+        for (const auto item : segments) append_segment(item);
     }
 
-    explicit segmented_byte_view()
-        : m_segments()
-        , m_begin_offset(0)
-        , m_size(0)
-    {
-    }
+    explicit segmented_byte_view() = default;
 
 public:
     [[nodiscard]]
@@ -382,7 +458,7 @@ public:
     [[nodiscard]]
     bool is_single_segment() const noexcept
     {
-        return m_segments.size() == 1;
+        return m_count == 1;
     }
 
     [[nodiscard]]
@@ -400,13 +476,13 @@ public:
     [[nodiscard]]
     std::size_t segment_count() const noexcept
     {
-        return m_segments.size();
+        return m_count;
     }
 
     [[nodiscard]]
-    std::span<const std::span<const std::byte>> segments() const noexcept
+    segment_range segments() const noexcept
     {
-        return {m_segments.data(), m_segments.size()};
+        return segment_range{*this};
     }
 
     [[nodiscard]]
@@ -460,7 +536,8 @@ public:
         }
 
         std::size_t remaining = from_end.m_offset - 1;
-        for (auto iterator = m_segments.rbegin(); iterator != m_segments.rend(); ++iterator) {
+        const auto range = segments();
+        for (auto iterator = range.rbegin(); iterator != range.rend(); ++iterator) {
             const std::span<const std::byte>& segment = *iterator;
 
             if (remaining < segment.size()) {
@@ -492,7 +569,7 @@ public:
 
         std::size_t segment_begin = 0;
 
-        for (const std::span<const std::byte>& segment : m_segments) {
+        for (const std::span<const std::byte>& segment : segments()) {
             const std::size_t segment_end = segment_begin + segment.size();
 
             if (index < segment_end) {
@@ -515,7 +592,7 @@ public:
         const unsigned char target = std::to_integer<unsigned char>(value);
        
         std::size_t offset = m_begin_offset;
-        for (const std::span<const std::byte>& segment : m_segments) {
+        for (const std::span<const std::byte>& segment : segments()) {
             const void* found = std::memchr(segment.data(), target, segment.size());
             if (found != nullptr) {
                 return position{
@@ -547,7 +624,7 @@ public:
         }
 
         std::size_t segment_begin = m_begin_offset;
-        for (const std::span<const std::byte>& segment : m_segments) {
+        for (const std::span<const std::byte>& segment : segments()) {
             const auto found = std::ranges::find_first_of(segment, values);
 
             if (found != segment.end()) {
@@ -589,52 +666,29 @@ public:
         }
 
         std::size_t segment_offset = 0;
-        auto joined_segments = m_segments | std::views::join;
-        for (const std::span<const std::byte>& segment : m_segments) {
-            /*
-            * Fast check: sequence contained entirely in this segment.
-            */
+        const auto range = segments();
+        for (auto current = range.begin(); current != range.end(); ++current) {
+            const auto segment = *current;
             if (const auto found = std::ranges::search(segment, sequence); !found.empty()) {
-                return position{
-                    m_begin_offset +
-                    segment_offset +
-                    static_cast<std::size_t>(
-                        found.begin() - segment.begin()
-                    )
-                };
+                return position{m_begin_offset + segment_offset
+                    + static_cast<std::size_t>(found.begin() - segment.begin())};
             }
 
-            // no more work to do if this is the last segment
-            if (is_single_segment()) {
-                break;
-            }
-
-            /*
-            * Slow check around the boundary:
-            *
-            *   last sequence.size() - 1 bytes of this segment
-            *   +
-            *   first sequence.size() - 1 following bytes
-            */
             const std::size_t tail_size = std::min(segment.size(), sequence.size() - 1);
-
-            if (tail_size != 0) {
-                const std::size_t boundary_offset = segment_offset + segment.size() - tail_size;
-                const std::size_t boundary_size = tail_size + sequence.size() - 1;
-
-                auto boundary = joined_segments
-                    | std::views::drop(boundary_offset)
-                    | std::views::take(boundary_size);
-
-                if (const auto boundary_found = std::ranges::search(boundary, sequence); !boundary_found.empty()) {
-                    const auto offset_in_boundary = static_cast<std::size_t>(
-                        std::ranges::distance(boundary.begin(),boundary_found.begin())
-                    );
-
-                    return position{m_begin_offset + boundary_offset + offset_in_boundary};
+            for (std::size_t start = segment.size() - tail_size; start < segment.size(); ++start) {
+                auto probe = current;
+                std::size_t probe_offset = start;
+                std::size_t matched = 0;
+                while (probe != range.end() && matched < sequence.size()) {
+                    const auto bytes = (*probe).subspan(probe_offset);
+                    const std::size_t count = std::min(bytes.size(), sequence.size() - matched);
+                    if (!std::ranges::equal(bytes.first(count), sequence.subspan(matched, count))) break;
+                    matched += count;
+                    ++probe;
+                    probe_offset = 0;
                 }
+                if (matched == sequence.size()) return position{m_begin_offset + segment_offset + start};
             }
-
             segment_offset += segment.size();
         }
 
@@ -660,12 +714,12 @@ public:
         }
         
         if (is_single_segment()) {
-            std::ranges::copy(m_segments.front().subspan(0, target_size), destination.begin());
+            std::ranges::copy(first_segment().subspan(0, target_size), destination.begin());
             return target_size;
         }
-        
+
         std::size_t copied = 0;
-        for (const std::span<const std::byte>& segment : m_segments) {
+        for (const std::span<const std::byte>& segment : segments()) {
             if (copied == target_size) {
                 break;
             }
@@ -719,7 +773,10 @@ public:
 
     std::span<const std::byte> first_segment() const noexcept
     {
-        return m_segments.empty() ? std::span<const std::byte>{} : m_segments.front();
+        if (empty()) return {};
+        const auto bytes = (*m_nodes)[m_first].bytes;
+        const std::size_t end = m_first == m_last ? m_last_end : bytes.size();
+        return bytes.subspan(m_first_offset, end - m_first_offset);
     }
 
     [[nodiscard]]
@@ -730,21 +787,21 @@ public:
             throw std::logic_error(
                 "buffer must be a single segment to convert to string_view");
         }
-        return std::string_view{reinterpret_cast<const char*>(m_segments.front().data()), m_size};
+        return std::string_view{reinterpret_cast<const char*>(first_segment().data()), m_size};
     }
 
     [[nodiscard]]
     std::string to_string() const
     {
         if (empty()) return {};
-        
+
         if (is_single_segment()) {
-            return std::string{reinterpret_cast<const char*>(m_segments.front().data()), m_size};
+            return std::string{reinterpret_cast<const char*>(first_segment().data()), m_size};
         }
-        
+
         std::string result;
         result.reserve(m_size);
-        for (const std::span<const std::byte>& segment : m_segments) {
+        for (const std::span<const std::byte>& segment : segments()) {
             result.append(reinterpret_cast<const char*>(segment.data()), segment.size());
         }
 
@@ -1020,24 +1077,14 @@ private:
 
     static segmented_byte_view make_readable_view(const std::deque<data_segment>& segments)
     {
-        std::vector<std::span<const std::byte>> readable_segments;
-        readable_segments.reserve(segments.size());
-
-        std::size_t total_size = 0;
-
+        segmented_byte_view result;
         for (const data_segment& segment : segments) {
-            const std::size_t readable_size = segment.readable_size();
-
-            if (readable_size != 0) {
-                readable_segments.emplace_back(segment.readable_bytes());
-                total_size += readable_size;
+            if (segment.readable_size() != 0) {
+                if (result.empty()) result.reserve_segments(segments.size());
+                result.append_segment(segment.readable_bytes());
             }
         }
-
-        return segmented_byte_view{
-            std::move(readable_segments),
-            total_size
-        };
+        return result;
     }
 
 public:

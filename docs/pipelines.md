@@ -678,10 +678,11 @@ Reports the writer-completed state captured when the read result was created.
 
 ### Buffer lifetime
 
-The reference returned by `buffer()` and the span returned by `segments()`
-require the owning result or view to remain alive (and the view not to be
-modified). Payload references, slices, spans and positions must not be used
-beyond the matching `advance(...)`, reader completion, or pipeline destruction.
+The reference returned by `buffer()` requires the read result to remain alive.
+The range returned by `segments()` holds the snapshot descriptors independently,
+but not the payload; its iterators require the range itself to remain alive.
+Payload references, slices, spans and positions must not be used beyond the
+matching `advance(...)`, reader completion, or pipeline destruction.
 Do not retain them after advancing.
 
 ## 9) `xtd::segmented_byte_view`
@@ -699,8 +700,8 @@ bool empty() const noexcept;
 std::size_t segment_count() const noexcept;
 bool is_single_segment() const noexcept;
 
-std::span<const std::span<const std::byte>>
-segments() const noexcept;
+// Returns a bidirectional range of std::span<const std::byte>.
+auto segments() const noexcept;
 
 segmented_byte_view slice(const position& end) const;
 
@@ -776,13 +777,15 @@ constructor is not public.
 
 ### Segment access
 
-`segments()` exposes the currently sliced spans. It does not copy payload bytes.
+`segments()` exposes the currently sliced spans as a bidirectional range. It
+does not copy payload bytes. This replaces the former contiguous span of span
+descriptors; callers requiring contiguous descriptors must copy the range.
 
-The returned span refers to the view's span descriptors and is invalidated when
-the view is destroyed or modified. `first_segment()` returns the first payload
-span by value; it requires a non-empty segment list (calling it on an empty view
-is invalid). `is_single_segment()` is true only for exactly one segment; it is
-false for an empty view.
+The returned range is a value independent of later changes to the view. Keep the
+range alive while using its iterators; an iterator taken directly from a temporary
+range would dangle. `first_segment()` returns the first payload span by value,
+or an empty span for an empty view. `is_single_segment()` is true only for
+exactly one segment; it is false for an empty view.
 
 ### Slicing
 
@@ -1094,15 +1097,19 @@ Typical costs, excluding blocking and allocation:
 | Operation | Typical complexity |
 |---|---:|
 | Append bytes | O(number of copied bytes) |
-| Build read snapshot | O(number of readable segments) |
+| Build read snapshot | O(number of segments) |
+| Copy view | O(1) |
+| Slice view | O(number of traversed segments) |
 | Consume bytes | O(number of removed/partially advanced segments) |
 | `position_of` | O(view size) |
 | `copy_to` | O(number of copied bytes) |
 | `to_string` | O(view size) |
 | Position arithmetic | O(1) |
 
-The segment pool limits repeated allocations during steady-state use, but the
-exact allocation behavior depends on thresholds and workload.
+A read snapshot copies readable spans into a chain of descriptors. Copies and
+slices share that chain without copying payload bytes. Building a non-empty
+snapshot allocates descriptor storage; the payload remains in the pipeline arena.
+Views remain valid only until the reader advances or completes.
 
 ## 14) How-to guides
 

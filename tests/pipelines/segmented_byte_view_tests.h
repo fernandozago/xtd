@@ -12,20 +12,15 @@ namespace xtd {
             std::vector<std::span<const std::byte>> readable_segments;
             readable_segments.reserve(segments.size());
 
-            std::size_t total_size = 0;
             for (const auto segment : segments) {
                 if (segment.empty()) {
                     continue;
                 }
 
                 readable_segments.emplace_back(segment);
-                total_size += segment.size();
             }
 
-            return segmented_byte_view{
-                std::move(readable_segments),
-                total_size
-            };
+            return segmented_byte_view{std::move(readable_segments)};
         }
 
         static segmented_byte_view create_from_segments(const std::vector<std::string_view>& segments) {
@@ -49,6 +44,10 @@ namespace xtd {
 
         static std::size_t get_first_segment_begin(const segmented_byte_view& sequence) {
             return sequence.m_begin_offset;
+        }
+
+        static bool shares_segment_storage(const segmented_byte_view& left, const segmented_byte_view& right) {
+            return left.m_nodes == right.m_nodes;
         }
     };
 }
@@ -141,6 +140,96 @@ TEST_CASE_METHOD(SegmentedByteViewTests, "construction normalizes segments") {
             ++readable_index;
         }
     }
+}
+
+TEST_CASE_METHOD(SegmentedByteViewTests, "read snapshots share a segment chain and remain independent") {
+    xtd::pipeline pipe({.buffer_size = 1, .resume_writer_threshold = 8, .pause_writer_threshold = 8});
+    xtd::pipe_writer writer(pipe);
+    xtd::pipe_reader reader(pipe);
+    REQUIRE(writer.write("abcd") == 4);
+    auto first = reader.read();
+    CHECK(first.buffer().segment_count() == 4);
+    auto copy = first.buffer();
+    CHECK(xtd::test_helper_segmented_byte_view::shares_segment_storage(first.buffer(), copy));
+    auto moved = std::move(copy);
+    CHECK(moved.to_string() == "abcd");
+    REQUIRE(writer.write("e") == 1);
+    CHECK(first.buffer().to_string() == "abcd");
+    CHECK(moved.to_string() == "abcd");
+    reader.advance(first.buffer().begin());
+
+    auto second = reader.read();
+    CHECK(second.buffer().segment_count() == 5);
+    auto large_copy = second.buffer();
+    auto small = large_copy.slice(1, 3);
+    CHECK(xtd::test_helper_segmented_byte_view::shares_segment_storage(second.buffer(), small));
+    CHECK(small.to_string() == "bcd");
+    large_copy.slice_in_place(1, 3);
+    CHECK(large_copy.to_string() == "bcd");
+    CHECK(second.buffer().to_string() == "abcde");
+    reader.advance(second.buffer().end());
+}
+
+TEST_CASE_METHOD(SegmentedByteViewTests, "segment chain supports copy and move") {
+    const auto empty = xtd::test_helper_segmented_byte_view::create_from_segments({});
+    const auto one = xtd::test_helper_segmented_byte_view::create_from_segments({"a"});
+    const auto large = xtd::test_helper_segmented_byte_view::create_from_segments({"a", "b", "c", "d", "e", "f"});
+    CHECK(empty.segments().empty());
+    CHECK(one.segment_count() == 1);
+    CHECK(large.segment_count() == 6);
+    CHECK(large.position_of_sequence("cde") == large.begin() + 2);
+    CHECK(large[xtd::from_end{1}] == std::byte{'f'});
+    CHECK(large[xtd::from_end{6}] == std::byte{'a'});
+    REQUIRE(large.segments().size() == 6);
+    CHECK(large.segments()[4][0] == std::byte{'e'});
+    static_assert(std::ranges::bidirectional_range<decltype(large.segments())>);
+    auto sliced = large.slice(1, 4);
+    auto range = sliced.segments();
+    CHECK(range.size() == 4);
+    CHECK((*range.begin())[0] == std::byte{'b'});
+    CHECK((*range.rbegin())[0] == std::byte{'e'});
+    sliced.slice_in_place(1, 2);
+    CHECK((*range.begin())[0] == std::byte{'b'});
+    CHECK((*range.rbegin())[0] == std::byte{'e'});
+    CHECK(sliced.to_string() == "cd");
+    CHECK(large.position_of_sequence("abcdef") == large.begin());
+    CHECK_FALSE(large.position_of_sequence("abce"));
+    const auto wider = xtd::test_helper_segmented_byte_view::create_from_segments({"abc", "def", "ghi"});
+    const auto clipped = wider.slice(2, 5);
+    CHECK(clipped.to_string() == "cdefg");
+    CHECK(clipped.segments()[0].size() == 1);
+    CHECK(clipped.segments()[2].size() == 1);
+    CHECK(clipped.position_of_sequence("defg") == clipped.begin() + 1);
+    CHECK(clipped[xtd::from_end{1}] == std::byte{'g'});
+    const auto surviving_range = [&wider] {
+        const auto temporary = wider.slice(1, 7);
+        return temporary.segments();
+    }();
+    CHECK(surviving_range.size() == 3);
+    CHECK(surviving_range[0].size() == 2);
+    CHECK(surviving_range[2][0] == std::byte{'g'});
+
+    auto assigned = one;
+    assigned = large;
+    CHECK(assigned.to_string() == "abcdef");
+    assigned = one;
+    CHECK(assigned.to_string() == "a");
+    assigned = large;
+    auto moved = std::move(assigned);
+    CHECK(moved.to_string() == "abcdef");
+    moved.slice_in_place(1, 4);
+    CHECK(moved.to_string() == "bcde");
+    CHECK(large.to_string() == "abcdef");
+    moved = large;
+    auto move_assigned = one;
+    move_assigned = std::move(moved);
+    CHECK(move_assigned.to_string() == "abcdef");
+    move_assigned = one;
+    CHECK(move_assigned.to_string() == "a");
+    auto small_copy = one;
+    move_assigned = std::move(small_copy);
+    CHECK(move_assigned.to_string() == "a");
+    CHECK(large.to_string() == "abcdef");
 }
 
 TEST_CASE_METHOD(SegmentedByteViewTests, "slice(size_t, size_t)") {

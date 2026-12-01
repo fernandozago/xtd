@@ -6,18 +6,18 @@ Machine Spec:
 
 |              μs/MB |                MB/s |    err% |     total | xtd::pipeline throughput
 |--------------------:|--------------------:|--------:|----------:|:-------------------------
-|              256.68 |            3,895.83 |    1.5% |      6.96 | `data_segment_storage / 1 KB writes`
-|              114.41 |            8,740.60 |    1.2% |      6.82 | `data_segment_storage / 2 KB writes`
-|               64.69 |           15,458.21 |    0.7% |      6.83 | `data_segment_storage / 4 KB writes`
-|               54.19 |           18,452.03 |    4.6% |      7.05 | `data_segment_storage / 8 KB writes`
-|               45.12 |           22,161.24 |    3.2% |      7.29 | `data_segment_storage / 16 KB writes`
-|               42.95 |           23,284.45 |    0.9% |      6.82 | `data_segment_storage / 32 KB writes`
+|              177.80 |            5,624.33 |    1.3% |      6.79 | `1 KB writes`
+|              108.28 |            9,234.91 |    1.2% |      6.71 | `2 KB writes`
+|               63.32 |           15,791.98 |    0.8% |      6.83 | `4 KB writes`
+|               54.78 |           18,253.62 |    0.8% |      6.87 | `8 KB writes`
+|               49.21 |           20,320.00 |    1.2% |      6.86 | `16 KB writes`
+|               46.36 |           21,571.56 |    0.9% |      6.87 | `32 KB writes`
 
 |   Total Transferred | xtd::pipeline throughput 
 |--------------------:|:-------------------------
-|            26.21 GB | `data_segment_storage / 1 KB writes`
-|            58.51 GB | `data_segment_storage / 2 KB writes`
-|           102.76 GB | `data_segment_storage / 4 KB writes`
-|           116.06 GB | `data_segment_storage / 8 KB writes`
-|           163.77 GB | `data_segment_storage / 16 KB writes`
-|           158.18 GB | `data_segment_storage / 32 KB writes`
+|            37.24 GB | `1 KB writes`
+|            60.33 GB | `2 KB writes`
+|           105.44 GB | `4 KB writes`
+|           123.32 GB | `8 KB writes`
+|           137.51 GB | `16 KB writes`
+|           147.33 GB | `32 KB writes`
