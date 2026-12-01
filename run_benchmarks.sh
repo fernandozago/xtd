@@ -64,11 +64,10 @@ for lib in "${libs[@]}"; do
 done
 
 if (( run_all )); then
-    targets=(run_benchmarks)
+    selected=("${available[@]}")
     selection="all"
 else
-    targets=()
-    for lib in "${libs[@]}"; do targets+=("run_benchmark_${lib}"); done
+    selected=("${libs[@]}")
     selection="$(IFS=','; echo "${libs[*]}")"
 fi
 
@@ -82,12 +81,15 @@ echo
 cmake --preset "${PRESET}"
 
 # Compile in parallel first...
-cmake --build --preset "${PRESET}" -j "$(nproc)" --target benchmarks
+cmake --build --preset "${PRESET}" -j "${CMAKE_BUILD_PARALLEL_LEVEL:-$(nproc)}" --target benchmarks
 
 # --- Run --------------------------------------------------------------------------------
-# ...then run, one benchmark at a time (-j 1) so they never compete for the CPU.
-for target in "${targets[@]}"; do
-    cmake --build --preset "${PRESET}" -j 1 --target "${target}"
+# ...then run one benchmark at a time so they never compete for the CPU.
+for name in "${selected[@]}"; do
+    echo "Running benchmark ${name}"
+    cmake "-DEXECUTABLE=${ROOT}/build/linux-benchmark/bin/benchmarks" \
+        "-DBENCHMARK=${name}" "-DOUTPUT=${ROOT}/${RESULTS_DIR}/${name}.md" \
+        -P "${ROOT}/cmake/RunAndTee.cmake"
 done
 
 echo

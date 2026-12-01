@@ -88,12 +88,12 @@ foreach ($lib in $libs) {
 }
 
 if ($runAll) {
-    $runTargets = @('run_benchmarks')
-    $selection  = 'all'
+    $selected = $available
+    $selection = 'all'
 }
 else {
-    $runTargets = @($libs | ForEach-Object { "run_benchmark_$_" })
-    $selection  = $libs -join ','
+    $selected = @($libs)
+    $selection = $libs -join ','
 }
 
 # --- Locate the CMake bundled with Visual Studio 2026 ---------------------------------
@@ -135,8 +135,11 @@ try {
     Invoke-CMake @('--build', '--preset', $Preset, '--parallel', '--target', 'benchmarks')
 
     # --- Run: ...then one benchmark at a time. ---------------------------------------
-    foreach ($target in $runTargets) {
-        Invoke-CMake @('--build', '--preset', $Preset, '--target', $target)
+    $executable = Join-Path $Root 'build\windows-benchmark\bin\Release\benchmarks.exe'
+    foreach ($name in $selected) {
+        Write-Host "Running benchmark $name"
+        $output = Join-Path $ResultsDir "$name.md"
+        Invoke-CMake @("-DEXECUTABLE=$executable", "-DBENCHMARK=$name", "-DOUTPUT=$output", '-P', (Join-Path $Root 'cmake\RunAndTee.cmake'))
     }
 }
 finally {

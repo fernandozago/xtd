@@ -83,7 +83,7 @@
    tests                test suites and header self-containment check -> use xtd
    benchmarks           benchmark suites                             -> use xtd
    samples/             xtd_sample_*                                 -> use xtd
-   CMakePredefinedTargets/  CMake and benchmark run targets
+   CMakePredefinedTargets/  CMake utility targets
 
  All binaries are written to:  build/<preset>/bin/
    tests                tests           (--lib=<suite> selects suites)
@@ -336,9 +336,10 @@
    The scripts use the "linux-benchmark" and "windows-benchmark" presets, in
    their own build/ folders, without interfering with your other builds.
 
-   Command-line equivalent:
+   Command-line equivalent (prints to console, without saving a report):
        cmake --preset linux-benchmark
-       cmake --build --preset linux-benchmark --target run_benchmark_channels
+       cmake --build --preset linux-benchmark --target benchmarks
+       build/linux-benchmark/bin/benchmarks --lib=channels
 
 
 -------------------------------------------------------------------------------

@@ -192,15 +192,12 @@ jobs:
           g++ --version
           cmake --version
 
-      - name: Configure (benchmarks, Release)
-        run: >-
-          cmake --preset linux-benchmark
-
       - name: Run benchmark suite
         env:
           LANG: en_US.UTF-8
           LC_ALL: en_US.UTF-8
-        run: cmake --build --preset linux-benchmark --parallel 4 && cmake --build --preset linux-benchmark --target run_benchmarks
+          CMAKE_BUILD_PARALLEL_LEVEL: 4
+        run: ./run_benchmarks.sh
 
   publish-tests:
     name: Publish Test Results
