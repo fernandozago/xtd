@@ -5,9 +5,9 @@
 // xtd/pipelines.h - byte-oriented streaming with backpressure
 //
 //   xtd::pipeline              shared segmented buffer (single writer / single reader)
-//   xtd::pipe_writer           write / complete, pauses at pause_writer_threshold
-//   xtd::pipe_reader           read / read_at_least / advance / complete
-//   xtd::read_result           result of a read: buffer + completion state
+//   xtd::pipe_writer           write / cancel / complete, with bounded backpressure
+//   xtd::pipe_reader           read / try_read / advance / cancel / complete
+//   xtd::read_result           read snapshot and completion/cancellation state
 //   xtd::segmented_byte_view   non-owning view over the buffered segments
 //   xtd::position, from_end    positions inside a segmented_byte_view
 //   xtd::arena_pool_resource   segment allocator
@@ -28,6 +28,7 @@
 #include <cstddef>
 #include <cstring>
 #include <deque>
+#include <exception>
 #include <fstream>
 #include <functional>
 #include <limits>
@@ -35,6 +36,7 @@
 #include <memory_resource>
 #include <mutex>
 #include <new>
+#include <optional>
 #include <ranges>
 #include <span>
 #include <stdexcept>
@@ -718,7 +720,7 @@ public:
 
     std::span<const std::byte> first_segment() const noexcept
     {
-        return m_segments.front();
+        return m_segments.empty() ? std::span<const std::byte>{} : m_segments.front();
     }
 
     [[nodiscard]]
@@ -863,9 +865,9 @@ namespace xtd
 struct read_result
 {
 private:
-    const segmented_byte_view m_buffer;
-    const bool m_completed;
-    const bool m_cancelled;
+    segmented_byte_view m_buffer;
+    bool m_completed;
+    bool m_cancelled;
 
     static segmented_byte_view make_readable_view(const std::deque<data_segment>& segments)
     {
@@ -890,10 +892,10 @@ private:
     }
 
 public:
-    explicit read_result(const std::deque<data_segment>& segments, bool completed, std::size_t& pending_read_size)
+    explicit read_result(const std::deque<data_segment>& segments, bool completed, std::size_t& pending_read_size, bool cancelled = false)
         : m_buffer(make_readable_view(segments))
         , m_completed(completed)
-        , m_cancelled(false)
+        , m_cancelled(cancelled)
     {
         pending_read_size = m_buffer.size();
     }
@@ -925,6 +927,12 @@ public:
     bool completed() const noexcept
     {
         return m_completed;
+    }
+
+    [[nodiscard]]
+    bool cancelled() const noexcept
+    {
+        return m_cancelled;
     }
 };
 
@@ -1118,11 +1126,11 @@ namespace xtd
             [[nodiscard]]
             bool operator()() const noexcept
             {
-                return m_pipeline.m_writer_completed
-                    || (
-                        m_pipeline.m_buffered_size > m_pipeline.m_examined_size 
-                        && (m_min_size == 0 || m_pipeline.m_buffered_size >= m_min_size)
-                    ); 
+                return m_pipeline.m_writer_completed || m_pipeline.m_reader_completed
+                    || m_pipeline.m_cancel_pending_read
+                    || (m_pipeline.m_writer_waiting && m_pipeline.m_writer_paused)
+                    || (m_pipeline.m_buffered_size > m_pipeline.m_examined_size
+                        && (m_min_size == 0 || m_pipeline.m_buffered_size >= m_min_size));
             }
         };
         struct space_available_predicate
@@ -1132,7 +1140,7 @@ namespace xtd
             [[nodiscard]]
             bool operator()() const noexcept
             {
-                return !m_pipeline.m_writer_paused;
+                return !m_pipeline.m_writer_paused || m_pipeline.m_cancel_pending_write;
             }
         };
 
@@ -1158,21 +1166,19 @@ namespace xtd
         bool m_writer_completed = false;
         bool m_reader_completed = false;
         bool m_writer_paused = false;
+        bool m_writer_waiting = false;
+        bool m_cancel_pending_read = false;
+        bool m_cancel_pending_write = false;
+        std::exception_ptr m_writer_error;
+        std::exception_ptr m_reader_error;
+        std::size_t m_active_reads = 0;
+        std::size_t m_active_writes = 0;
 
-        // Writer backpressure is based only on the total amount of unconsumed buffered data.
-        //
-        // `m_examined_size` must not affect writer resumption. Examined bytes are still
-        // owned by the pipeline and cannot be recycled until the reader consumes them.
-        //
-        // Using examined bytes as available capacity could let the buffer grow without
-        // bound when the reader repeatedly examines data without consuming it.
-        //
-        // The configured pause and resume thresholds must therefore be large enough to
-        // accommodate the largest expected message.
+        // Examined bytes still occupy the fixed arena until consumed.
         bool should_resume_writer() const noexcept
         {
-            return m_buffer_size <= m_resume_writer_threshold
-                && m_actual_buffered_size < m_pause_writer_threshold;
+            return m_buffered_size <= m_resume_writer_threshold
+                && writer_available_capacity() != 0;
         }
 
         [[nodiscard]]
@@ -1211,37 +1217,70 @@ namespace xtd
         bool is_any_completed() const noexcept
         {
             return m_writer_completed || m_reader_completed;
-        }              
-        read_result read_at_least(const std::size_t min_size, std::stop_token stop_token)
+        }
+
+        void check_read_state() const
         {
-            std::unique_lock lock{m_mutex};
-                
-            if (m_has_pending_read) {
-                throw std::logic_error(
-                    "advance(consumed, examined) must be called before the next read");
+            if (m_has_pending_read || m_active_reads != 0) {
+                throw std::logic_error("advance(consumed, examined) must be called before the next read");
             }
-                
             if (m_reader_completed) {
                 throw std::logic_error("pipeline reader is completed");
             }
+        }
 
-            if (!m_writer_completed) {
-                m_reader_waiting = true;
-                m_data_available.wait(lock, stop_token, data_available_predicate{*this, min_size});
-                m_reader_waiting = false;
+        read_result make_read_result()
+        {
+            if (m_writer_error) {
+                std::rethrow_exception(m_writer_error);
             }
-        
+            const bool cancelled = std::exchange(m_cancel_pending_read, false);
+            read_result result(m_segments, m_writer_completed, m_pending_read_size, cancelled);
+            m_has_pending_read = true;
+            return result;
+        }
+
+        read_result read_at_least(const std::size_t min_size, std::stop_token stop_token)
+        {
+            std::unique_lock lock{m_mutex};
+            check_read_state();
+            if (!m_writer_completed && min_size > (m_pause_writer_threshold / m_buffer_size) * m_buffer_size) {
+                throw std::length_error("minimum read size exceeds pipeline capacity");
+            }
+
+            ++m_active_reads;
+            struct read_guard {
+                std::size_t& count;
+                ~read_guard() { --count; }
+            } guard{m_active_reads};
+
+            m_reader_waiting = true;
+            m_data_available.wait(lock, stop_token, data_available_predicate{*this, min_size});
+            m_reader_waiting = false;
+
+            if (m_reader_completed) {
+                throw std::logic_error("pipeline reader is completed");
+            }
             if (stop_token.stop_requested()) {
                 return read_result(true);
             }
+            if (!m_writer_completed && !m_cancel_pending_read
+                && !(m_buffered_size > m_examined_size
+                    && (min_size == 0 || m_buffered_size >= min_size))) {
+                m_examined_size = 0;
+                throw std::length_error("read cannot progress within pipeline capacity; consume buffered data");
+            }
+            return make_read_result();
+        }
 
-            m_has_pending_read = true;
-
-            return xtd::read_result (
-                m_segments,
-                m_writer_completed,
-                m_pending_read_size
-            );
+        std::optional<read_result> try_read()
+        {
+            std::scoped_lock lock{m_mutex};
+            check_read_state();
+            if (!m_writer_completed && !m_cancel_pending_read && m_buffered_size <= m_examined_size) {
+                return std::nullopt;
+            }
+            return make_read_result();
         }
 
         void advance(const position& consumed, const position& examined)
@@ -1319,23 +1358,54 @@ namespace xtd
             }
 
             std::size_t copied = 0;
+            {
+                std::scoped_lock lock{m_mutex};
+                ++m_active_writes;
+            }
+            struct write_guard {
+                pipeline& state;
+                ~write_guard() {
+                    std::scoped_lock lock{state.m_mutex};
+                    --state.m_active_writes;
+                }
+            } guard{*this};
 
             while (!data.empty()) {
                 bool notify_data_available = false;
 
                 std::unique_lock lock{m_mutex};
+                if (m_reader_error) {
+                    std::rethrow_exception(m_reader_error);
+                }
                 if (is_any_completed()) {
                     throw std::logic_error("pipeline is completed");
                 }
-                m_space_available.wait(lock, stop_token, space_available_predicate{*this});
+                if (m_writer_paused && !m_cancel_pending_write && !stop_token.stop_requested()) {
+                    m_writer_waiting = true;
+                    m_data_available.notify_one();
+                    m_space_available.wait(lock, stop_token, space_available_predicate{*this});
+                    m_writer_waiting = false;
+                }
+                if (m_reader_error) {
+                    std::rethrow_exception(m_reader_error);
+                }
+                if (is_any_completed()) {
+                    throw std::logic_error("pipeline is completed");
+                }
+                if (stop_token.stop_requested() || std::exchange(m_cancel_pending_write, false)) {
+                    return copied;
+                }
 
-                
                 while (!data.empty() && !m_writer_paused) {
                     if (is_any_completed()) {
                         throw std::logic_error("pipeline is completed");
                     }
         
                     if (stop_token.stop_requested()) {
+                        lock.unlock();
+                        if (notify_data_available) {
+                            m_data_available.notify_one();
+                        }
                         return copied;
                     }
 
@@ -1359,6 +1429,7 @@ namespace xtd
 
                     if (should_pause_writer()) {
                         m_writer_paused = true;
+                        notify_data_available = m_reader_waiting;
                     }
                 }
 
@@ -1371,31 +1442,52 @@ namespace xtd
             return copied;
         }
 
-        void complete_writer() {
+        void complete_writer(std::exception_ptr error = {}) {
             {
                 std::scoped_lock lock(m_mutex);
+                if (!m_writer_completed) {
+                    m_writer_error = std::move(error);
+                    m_writer_completed = true;
+                }
                 m_writer_paused = false;
-                m_writer_completed = true;
             }
 
             m_data_available.notify_all();
             m_space_available.notify_all();
         }
 
-        void complete_reader() {
+        void complete_reader(std::exception_ptr error = {}) {
             {
                 std::scoped_lock lock{m_mutex};
-                m_reader_completed = true;
+                if (!m_reader_completed) {
+                    m_reader_error = std::move(error);
+                    m_reader_completed = true;
+                }
                 m_has_pending_read = false;
                 m_writer_paused = false;
                 m_pending_read_size = 0;
                 m_buffered_size = 0;
-                m_actual_buffered_size = 0;
                 m_examined_size = 0;
             }
 
             m_space_available.notify_all();
             m_data_available.notify_all();
+        }
+
+        void cancel_read() {
+            {
+                std::scoped_lock lock{m_mutex};
+                m_cancel_pending_read = true;
+            }
+            m_data_available.notify_all();
+        }
+
+        void cancel_write() {
+            {
+                std::scoped_lock lock{m_mutex};
+                m_cancel_pending_write = true;
+            }
+            m_space_available.notify_all();
         }
 
         // ----- ctor validation helpers -----
@@ -1418,8 +1510,8 @@ namespace xtd
                 throw std::invalid_argument("buffer_size must be > 0");
             }
 
-            if (options.pause_writer_threshold == 0) {
-                throw std::invalid_argument("pause_writer_threshold must be > 0");
+            if (options.pause_writer_threshold < options.buffer_size) {
+                throw std::invalid_argument("pause_writer_threshold must be >= buffer_size");
             }
 
             if (options.resume_writer_threshold > options.pause_writer_threshold) {
@@ -1461,6 +1553,31 @@ namespace xtd
         explicit pipeline(pipe_options options = {})
             : pipeline(validate_options(options), validated_options_tag{})
         {
+        }
+
+        void reset()
+        {
+            std::scoped_lock lock{m_mutex};
+            if (!m_writer_completed || !m_reader_completed || m_active_reads != 0 || m_active_writes != 0) {
+                throw std::logic_error("both endpoints must be completed and operations finished before reset");
+            }
+            while (!m_segments.empty()) {
+                m_segments.pop_front();
+            }
+            m_buffered_size = 0;
+            m_actual_buffered_size = 0;
+            m_examined_size = 0;
+            m_pending_read_size = 0;
+            m_reader_waiting = false;
+            m_has_pending_read = false;
+            m_writer_completed = false;
+            m_reader_completed = false;
+            m_writer_paused = false;
+            m_writer_waiting = false;
+            m_cancel_pending_read = false;
+            m_cancel_pending_write = false;
+            m_writer_error = {};
+            m_reader_error = {};
         }
     };
 
@@ -1510,10 +1627,15 @@ namespace xtd {
             }
         }
 
-        // Marks the writer as complete and wakes waiting readers.
-        void complete()
+        void cancel_pending_write()
         {
-            m_state.complete_writer();
+            m_state.cancel_write();
+        }
+
+        // Marks the writer as complete and wakes waiting readers.
+        void complete(std::exception_ptr error = {})
+        {
+            m_state.complete_writer(std::move(error));
         }
     };
 
@@ -1551,6 +1673,15 @@ namespace xtd
             return m_state.read_at_least(min_size, stop_token);
         }
 
+        [[nodiscard]]
+        std::optional<read_result> try_read() const {
+            return m_state.try_read();
+        }
+
+        void cancel_pending_read() {
+            m_state.cancel_read();
+        }
+
         // Advances the reader by consumed and examined positions from the most recent read buffer.
         // consumed: The position up to which data has been consumed.
         // examined: The position up to which data has been examined.
@@ -1571,8 +1702,8 @@ namespace xtd
         }
 
         // Completes the reader, clears buffered state, and wakes waiting writers/readers.
-        void complete() {
-            m_state.complete_reader();
+        void complete(std::exception_ptr error = {}) {
+            m_state.complete_reader(std::move(error));
         }
     };
 
@@ -1613,26 +1744,29 @@ struct pipe_utils
         }
 
         return std::thread([path, &writer, chunkSize]() {
-            std::ifstream in(path, std::ios::binary);
-            if (!in) {
-                writer.complete();
-                return;
-            }
-
-            std::vector<std::byte> buffer(chunkSize);
-
-            while (true) {
-                in.read(reinterpret_cast<char*>(buffer.data()), static_cast<std::streamsize>(buffer.size()));
-                const auto readCount = static_cast<std::size_t>(in.gcount());
-
-                if (readCount > 0) {
-                    writer.write(buffer.data(), readCount);
+            try {
+                std::ifstream in(path, std::ios::binary);
+                if (!in) {
+                    throw std::ios_base::failure("failed to open file");
                 }
 
-                if (in.eof() || in.fail()) break;
+                std::vector<std::byte> buffer(chunkSize);
+                while (true) {
+                    in.read(reinterpret_cast<char*>(buffer.data()), static_cast<std::streamsize>(buffer.size()));
+                    const auto readCount = static_cast<std::size_t>(in.gcount());
+                    if (readCount > 0) {
+                        writer.write(buffer.data(), readCount);
+                    }
+                    if (in.bad() || (in.fail() && !in.eof())) {
+                        throw std::ios_base::failure("failed to read file");
+                    }
+                    if (in.eof()) break;
+                }
+                writer.complete();
             }
-
-            writer.complete();
+            catch (...) {
+                writer.complete(std::current_exception());
+            }
         });
     }
 
@@ -1653,17 +1787,24 @@ struct pipe_utils
         }
 
         return std::thread([source = std::move(source), &writer, chunkSize]() mutable {
-            std::vector<std::byte> buffer(chunkSize);
-
-            while (true) {
-                const std::ptrdiff_t readCount = std::invoke(source, buffer.data(), buffer.size());
-
-                if (readCount <= 0) break;
-
-                writer.write(buffer.data(), static_cast<std::size_t>(readCount));
+            try {
+                std::vector<std::byte> buffer(chunkSize);
+                while (true) {
+                    const std::ptrdiff_t readCount = std::invoke(source, buffer.data(), buffer.size());
+                    if (readCount < 0) {
+                        throw std::runtime_error("byte source failed");
+                    }
+                    if (readCount == 0) break;
+                    if (static_cast<std::size_t>(readCount) > buffer.size()) {
+                        throw std::length_error("byte source returned more than the buffer size");
+                    }
+                    writer.write(buffer.data(), static_cast<std::size_t>(readCount));
+                }
+                writer.complete();
             }
-
-            writer.complete();
+            catch (...) {
+                writer.complete(std::current_exception());
+            }
         });
     }
 };

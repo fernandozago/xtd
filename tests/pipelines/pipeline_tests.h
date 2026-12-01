@@ -33,6 +33,216 @@ inline std::string tempFilePath(const std::string& fileName)
     return (std::filesystem::temp_directory_path() / fileName).string();
 }
 
+TEST_CASE_METHOD(PipelineTests, "pipeline: bounded minimum reads fail instead of deadlocking", "[pipeline]")
+{
+    xtd::pipeline pipe({.buffer_size = 4, .resume_writer_threshold = 4, .pause_writer_threshold = 8});
+    xtd::pipe_reader reader(pipe);
+    xtd::pipe_writer writer(pipe);
+    CHECK_THROWS_AS(reader.read_at_least(9), std::length_error);
+    CHECK(writer.write("12345678") == 8);
+    const auto first = reader.read();
+    reader.advance(first.buffer().begin(), first.buffer().end());
+    auto task = std::async(std::launch::async, [&] { return writer.write("x"); });
+    CHECK_THROWS_AS(reader.read(), std::length_error);
+    const auto again = reader.try_read();
+    REQUIRE(again.has_value());
+    CHECK(again->buffer().to_string() == "12345678");
+    reader.advance(again->buffer().end());
+    CHECK(task.get() == 1);
+    writer.complete();
+    auto last = reader.read();
+    CHECK(last.buffer().to_string() == "x");
+    reader.advance(last.buffer().end());
+    auto completed = reader.read_at_least(100);
+    CHECK(completed.completed());
+    CHECK(completed.buffer().empty());
+    CHECK(completed.buffer().first_segment().empty());
+    reader.advance(completed.buffer().end());
+}
+
+TEST_CASE_METHOD(PipelineTests, "pipeline: partial segments cannot deadlock a minimum read", "[pipeline]")
+{
+    xtd::pipeline pipe({.buffer_size = 4, .resume_writer_threshold = 4, .pause_writer_threshold = 8});
+    xtd::pipe_reader reader(pipe);
+    xtd::pipe_writer writer(pipe);
+    CHECK(writer.write("12345678") == 8);
+    auto first = reader.read();
+    reader.advance(first.buffer().begin() + 1);
+    auto task = std::async(std::launch::async, [&] { return writer.write("9"); });
+    CHECK_THROWS_AS(reader.read_at_least(8), std::length_error);
+    auto remaining = reader.try_read();
+    REQUIRE(remaining.has_value());
+    CHECK(remaining->buffer().to_string() == "2345678");
+    reader.advance(remaining->buffer().end());
+    CHECK(task.get() == 1);
+}
+
+TEST_CASE_METHOD(PipelineTests, "pipeline: explicit cancellation wakes blocked operations", "[pipeline]")
+{
+    using namespace std::chrono_literals;
+    xtd::pipeline pipe({.buffer_size = 4, .resume_writer_threshold = 4, .pause_writer_threshold = 8});
+    xtd::pipe_reader reader(pipe);
+    xtd::pipe_writer writer(pipe);
+    auto read_task = std::async(std::launch::async, [&] { return reader.read(); });
+    reader.cancel_pending_read();
+    const auto read_status = read_task.wait_for(1s);
+    if (read_status != std::future_status::ready) writer.complete();
+    REQUIRE(read_status == std::future_status::ready);
+    auto cancelled = read_task.get();
+    CHECK(cancelled.cancelled());
+    reader.advance(cancelled.buffer().end());
+
+    auto write_task = std::async(std::launch::async, [&] { return writer.write("123456789"); });
+    auto full = reader.read_at_least(8);
+    writer.cancel_pending_write();
+    const auto write_status = write_task.wait_for(1s);
+    if (write_status != std::future_status::ready) reader.complete();
+    REQUIRE(write_status == std::future_status::ready);
+    CHECK(write_task.get() == 8);
+    reader.advance(full.buffer().end());
+}
+
+TEST_CASE_METHOD(PipelineTests, "pipeline: stopped paused write returns its committed prefix", "[pipeline]")
+{
+    using namespace std::chrono_literals;
+    xtd::pipeline pipe({.buffer_size = 4, .resume_writer_threshold = 0, .pause_writer_threshold = 8});
+    xtd::pipe_writer writer(pipe);
+    xtd::pipe_reader reader(pipe);
+    std::stop_source stop;
+    auto task = std::async(std::launch::async, [&] { return writer.write("123456789", stop.get_token()); });
+    auto result = reader.read_at_least(8);
+    stop.request_stop();
+    const auto status = task.wait_for(1s);
+    if (status != std::future_status::ready) reader.complete();
+    REQUIRE(status == std::future_status::ready);
+    CHECK(task.get() == 8);
+    CHECK(result.buffer().to_string() == "12345678");
+    reader.advance(result.buffer().end());
+    CHECK(writer.write("x") == 1);
+    writer.complete();
+    auto remaining = reader.read();
+    CHECK(remaining.buffer().to_string() == "x");
+    reader.advance(remaining.buffer().end());
+}
+
+TEST_CASE_METHOD(PipelineTests, "pipeline: explicit cancellation and try_read", "[pipeline]")
+{
+    xtd::pipeline pipe;
+    xtd::pipe_reader reader(pipe);
+    xtd::pipe_writer writer(pipe);
+    CHECK_FALSE(reader.try_read().has_value());
+    CHECK(writer.write("abc") == 3);
+    reader.cancel_pending_read();
+    auto cancelled = reader.try_read();
+    REQUIRE(cancelled.has_value());
+    CHECK(cancelled->cancelled());
+    CHECK(cancelled->buffer().to_string() == "abc");
+    reader.advance(cancelled->buffer().begin());
+    auto result = reader.try_read();
+    REQUIRE(result.has_value());
+    CHECK_FALSE(result->cancelled());
+    CHECK(result->buffer().to_string() == "abc");
+    reader.advance(result->buffer().end());
+    writer.cancel_pending_write();
+    CHECK(writer.write("x") == 0);
+    CHECK(writer.write("y") == 1);
+    writer.complete();
+    auto end = reader.try_read();
+    REQUIRE(end.has_value());
+    CHECK(end->completed());
+    CHECK(end->buffer().to_string() == "y");
+    reader.advance(end->buffer().end());
+}
+
+TEST_CASE_METHOD(PipelineTests, "pipeline: thresholds reject impossible capacity", "[pipeline]")
+{
+    CHECK_THROWS_AS(xtd::pipeline(xtd::pipe_options{
+        .buffer_size = 4, .resume_writer_threshold = 0, .pause_writer_threshold = 0}), std::invalid_argument);
+    CHECK_THROWS_AS(xtd::pipeline(xtd::pipe_options{
+        .buffer_size = 4, .resume_writer_threshold = 0, .pause_writer_threshold = 3}), std::invalid_argument);
+}
+
+TEST_CASE_METHOD(PipelineTests, "pipeline: resume threshold uses unread bytes and whole segment capacity", "[pipeline]")
+{
+    using namespace std::chrono_literals;
+    xtd::pipeline pipe({.buffer_size = 4, .resume_writer_threshold = 3, .pause_writer_threshold = 8});
+    xtd::pipe_reader reader(pipe);
+    xtd::pipe_writer writer(pipe);
+    auto task = std::async(std::launch::async, [&] { return writer.write("123456789"); });
+    auto first = reader.read_at_least(8);
+    reader.advance(first.buffer().begin() + 4);
+    CHECK(task.wait_for(50ms) == std::future_status::timeout);
+    auto second = reader.read();
+    reader.advance(second.buffer().begin() + 1);
+    const auto status = task.wait_for(1s);
+    if (status != std::future_status::ready) reader.complete();
+    REQUIRE(status == std::future_status::ready);
+    CHECK(task.get() == 9);
+    writer.complete();
+    auto last = reader.read();
+    CHECK(last.buffer().to_string() == "6789");
+    reader.advance(last.buffer().end());
+}
+
+TEST_CASE_METHOD(PipelineTests, "pipeline: completion errors and reset", "[pipeline]")
+{
+    xtd::pipeline pipe;
+    xtd::pipe_reader reader(pipe);
+    xtd::pipe_writer writer(pipe);
+    CHECK_THROWS_AS(pipe.reset(), std::logic_error);
+    writer.complete(std::make_exception_ptr(std::runtime_error("writer failed")));
+    CHECK_THROWS_WITH(reader.read(), "writer failed");
+    reader.complete();
+    pipe.reset();
+    CHECK(writer.write("ok") == 2);
+    writer.complete();
+    auto result = reader.read();
+    CHECK(result.completed());
+    CHECK(result.buffer().to_string() == "ok");
+    reader.advance(result.buffer().end());
+    reader.complete(std::make_exception_ptr(std::runtime_error("reader failed")));
+    CHECK_THROWS_WITH(writer.write("x"), "reader failed");
+    pipe.reset();
+    CHECK_FALSE(reader.try_read().has_value());
+}
+
+TEST_CASE_METHOD(PipelineTests, "pipeline: completing reader wakes a blocked read", "[pipeline]")
+{
+    using namespace std::chrono_literals;
+    xtd::pipeline pipe;
+    xtd::pipe_reader reader(pipe);
+    auto task = std::async(std::launch::async, [&] { return reader.read(); });
+    reader.complete();
+    const auto status = task.wait_for(1s);
+    if (status != std::future_status::ready) xtd::pipe_writer(pipe).complete();
+    REQUIRE(status == std::future_status::ready);
+    CHECK_THROWS_AS(task.get(), std::logic_error);
+}
+
+TEST_CASE_METHOD(PipelineTests, "pipeline: source errors propagate to the reader", "[pipeline]")
+{
+    xtd::pipeline pipe;
+    xtd::pipe_writer writer(pipe);
+    xtd::pipe_reader reader(pipe);
+    auto thread = xtd::pipe_utils::threaded_copy_from(
+        [](std::byte*, std::size_t) -> std::ptrdiff_t { return -1; }, writer);
+    thread.join();
+    CHECK_THROWS_WITH(reader.read(), "byte source failed");
+}
+
+TEST_CASE_METHOD(PipelineTests, "pipeline: reader failure wakes a blocked writer", "[pipeline]")
+{
+    using namespace std::chrono_literals;
+    xtd::pipeline pipe({.buffer_size = 4, .resume_writer_threshold = 4, .pause_writer_threshold = 8});
+    xtd::pipe_writer writer(pipe);
+    xtd::pipe_reader reader(pipe);
+    auto task = std::async(std::launch::async, [&] { return writer.write("123456789"); });
+    auto full = reader.read_at_least(8);
+    reader.complete(std::make_exception_ptr(std::runtime_error("reader failed")));
+    REQUIRE(task.wait_for(1s) == std::future_status::ready);
+    CHECK_THROWS_WITH(task.get(), "reader failed");
+}
+
 TEST_CASE_METHOD(PipelineTests, "pipeline: multiple c_str writes are parsed into complete lines", "[pipeline]")
 {
 
@@ -198,7 +408,7 @@ TEST_CASE_METHOD(PipelineTests, "pipe_options: rejects zero buffer size", "[pipe
 
 TEST_CASE_METHOD(PipelineTests, "pipe_options: rejects an overflowing arena size", "[pipeline]")
 {
-    const std::size_t maximum = std::numeric_limits<std::size_t>::max();
+    constexpr std::size_t maximum = std::numeric_limits<std::size_t>::max();
     CHECK_THROWS_AS(
         xtd::pipeline(xtd::pipe_options{
             .buffer_size = maximum / 2 + 1,
@@ -1290,14 +1500,12 @@ TEST_CASE_METHOD(PipelineTests, "Utility: threaded_copy_file_from_path rejects z
 TEST_CASE_METHOD(PipelineTests, "Utility: threaded_copy_from copies a custom byte source and completes", "[pipeline]")
 {
     const std::string payload = "custom byte sources need no platform layer";
-    const bool failAtEnd = GENERATE(false, true);   // end of stream (0) vs. error (-1)
-    CAPTURE(failAtEnd);
 
-    // Hands out at most 5 bytes per call; then returns 0 (end) or -1 (error).
-    auto source = [payload, failAtEnd, offset = std::size_t{0}](std::byte* buffer, std::size_t size) mutable -> std::ptrdiff_t
+    // Hands out at most 5 bytes per call, then signals end of stream.
+    auto source = [payload, offset = std::size_t{0}](std::byte* buffer, std::size_t size) mutable -> std::ptrdiff_t
     {
         if (offset == payload.size()) {
-            return failAtEnd ? -1 : 0;
+            return 0;
         }
 
         const std::size_t count = std::min({size, std::size_t{5}, payload.size() - offset});
@@ -1377,13 +1585,7 @@ TEST_CASE_METHOD(PipelineTests, "Utility: threaded_copy_from with socket_reader 
     xtd::pipe_writer writer = xtd::pipe_writer(pipeline);
     std::thread copier = xtd::pipe_utils::threaded_copy_from(xtd::platform::socket_reader{socket}, writer, 16);
 
-    const xtd::read_result result = reader.read();
-    const xtd::segmented_byte_view buffer = result.buffer();
-
-    CHECK(result.completed());
-    CHECK(buffer.empty());
-
-    reader.advance(buffer.begin(), buffer.end());
+    CHECK_THROWS_WITH(reader.read(), "byte source failed");
     reader.complete();
 
     copier.join();
