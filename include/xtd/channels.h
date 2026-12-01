@@ -41,12 +41,6 @@
 
 namespace xtd
 {
-    enum class block_strategy : std::uint8_t
-    {
-        WAIT,
-        TRY
-    };
-
     enum class channel_read_errors : std::uint8_t {
         REQUEST_CANCELLED = 1,
         CHANNEL_EMPTY = 2,
@@ -68,6 +62,12 @@ namespace xtd
     private:
         friend class channel_writer<T>;
         friend class channel_reader<T>;
+
+        enum class block_strategy : std::uint8_t
+        {
+            WAIT,
+            TRY
+        };
 
         struct can_read_predicate
         {
@@ -212,8 +212,7 @@ namespace xtd
             return result;
         }
 
-        // This function is a generator that yields all items in the channel until the stop_token is requested or the channel is empty.
-        // The improvement avoid moving/copying items out of the channel, instead it yields references to the items in the channel.
+        // Yields values moved out of the channel until it is drained or cancelled.
         std::generator<T> read_all(std::stop_token stop_token = {}) {
             while (!stop_token.stop_requested())
             {
@@ -254,6 +253,8 @@ namespace xtd
     class channel_writer
     {
     private:
+        using block_strategy = typename channel<T>::block_strategy;
+
         channel<T>& m_channel;
 
     public:
@@ -342,6 +343,8 @@ namespace xtd
     {
 
     private:
+        using block_strategy = typename channel<T>::block_strategy;
+
         channel<T>& m_channel;
 
     public:

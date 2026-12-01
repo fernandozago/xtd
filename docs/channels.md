@@ -73,14 +73,17 @@ xtd::channel<T>
 xtd::channel_writer<T>
 xtd::channel_reader<T>
 xtd::channel_read_errors
-xtd::block_strategy
 ```
 
 `channel_writer<T>` and `channel_reader<T>` are concrete, non-polymorphic
 endpoint types. Each one stores a reference to the `channel<T>` it was
 constructed from and must not outlive it.
 
-`channel<T>` is non-copyable and non-movable.
+`channel<T>` is non-copyable and non-movable. Its destructor marks it completed
+and wakes blocked operations, but does not wait for concurrent operations to
+finish. Call `complete()` as appropriate, request cancellation for blocked work,
+and join every thread using the channel before destroying it. Endpoints must
+also be destroyed before their channel.
 
 `channel_read_errors` is the error type of the `std::expected` returned by read
 operations:
@@ -91,10 +94,6 @@ enum class channel_read_errors : std::uint8_t {
     CHANNEL_EMPTY = 2,
 };
 ```
-
-`block_strategy` (`WAIT`, `TRY`) selects between blocking and non-blocking
-operations. It is used internally by the endpoints and is not needed by user
-code.
 
 ## 3) `xtd::channel<T>`
 
@@ -467,8 +466,8 @@ if (!value) {
 std::generator<T> read_all(std::stop_token stop_token = {});
 ```
 
-Returns a lazy range that repeatedly performs a blocking `read(stop_token)` and
-yields each value (moved out of the queue) until the iteration ends. It ends
+Returns a lazy range that repeatedly performs a blocking `read(stop_token)`,
+moving each value out of the queue and yielding it until the iteration ends. It ends
 when:
 
 - the channel is completed and drained;
@@ -606,7 +605,10 @@ writing.
 A channel supports concurrent use by multiple producers and multiple consumers.
 
 Multiple endpoint objects may be constructed from the same channel and used
-concurrently, provided the owning channel remains alive.
+concurrently, provided the owning channel remains alive. The channel destructor
+notifies blocked operations but does not join or otherwise synchronize with
+threads using it. Complete/cancel operations as appropriate and join all users
+before destroying the channel; endpoint objects must not outlive it.
 
 ### Ordering
 

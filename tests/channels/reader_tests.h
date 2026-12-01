@@ -3,6 +3,7 @@
 #include <future>
 #include <latch>
 #include <thread>
+#include <vector>
 
 #include <xtd/channels.h>
 
@@ -312,6 +313,112 @@ namespace reader_tests {
         CHECK_FALSE(result.get().has_value());
 
         read_thread.join();
+    }
+
+    TEST_CASE_METHOD(ReaderTests, "completion wakes all blocked readers", "[channel][reader]")
+    {
+        constexpr std::size_t waiter_count = 3;
+        xtd::channel<int> channel;
+        xtd::channel_writer writer(channel);
+        xtd::channel_reader reader(channel);
+        std::latch started{waiter_count};
+        std::vector<std::promise<std::expected<int, xtd::channel_read_errors>>> promises(waiter_count);
+        std::vector<std::future<std::expected<int, xtd::channel_read_errors>>> results;
+        std::vector<std::jthread> threads;
+        results.reserve(waiter_count);
+        threads.reserve(waiter_count);
+
+        for (std::size_t i = 0; i < waiter_count; ++i) {
+            results.emplace_back(promises[i].get_future());
+            threads.emplace_back([&, i](std::stop_token token) {
+                started.count_down();
+                promises[i].set_value(reader.read(token));
+            });
+        }
+
+        started.wait();
+        for (auto& result : results) CHECK(result.wait_for(50ms) == std::future_status::timeout);
+        writer.complete();
+        for (auto& result : results) {
+            REQUIRE(result.wait_for(1s) == std::future_status::ready);
+            const auto value = result.get();
+            REQUIRE_FALSE(value.has_value());
+            CHECK(value.error() == xtd::channel_read_errors::CHANNEL_EMPTY);
+        }
+        for (auto& thread : threads) thread.join();
+    }
+
+    TEST_CASE_METHOD(ReaderTests, "a cancelled read preserves a queued value", "[channel][reader]")
+    {
+        xtd::channel<int> channel;
+        xtd::channel_writer writer(channel);
+        xtd::channel_reader reader(channel);
+        REQUIRE(writer.push(42));
+        std::stop_source source;
+        REQUIRE(source.request_stop());
+
+        const auto cancelled = reader.read(source.get_token());
+        REQUIRE_FALSE(cancelled.has_value());
+        CHECK(cancelled.error() == xtd::channel_read_errors::REQUEST_CANCELLED);
+        CHECK(reader.size() == 1);
+        const auto value = reader.try_read();
+        REQUIRE(value.has_value());
+        CHECK(*value == 42);
+    }
+
+    TEST_CASE_METHOD(ReaderTests, "a concurrent push and stop preserves each value exactly once", "[channel][reader]")
+    {
+        xtd::channel<int> channel;
+        xtd::channel_writer writer(channel);
+        xtd::channel_reader reader(channel);
+        std::stop_source source;
+        std::promise<std::expected<int, xtd::channel_read_errors>> promise;
+        auto result = promise.get_future();
+        std::jthread consumer([&](std::stop_token) { promise.set_value(reader.read(source.get_token())); });
+        const auto initial_status = result.wait_for(50ms);
+        if (initial_status != std::future_status::timeout) {
+            source.request_stop();
+            consumer.join();
+        }
+        REQUIRE(initial_status == std::future_status::timeout);
+
+        std::latch race{3};
+        std::promise<bool> push_promise;
+        auto pushed = push_promise.get_future();
+        std::jthread producer([&] {
+            race.count_down();
+            race.wait();
+            push_promise.set_value(writer.push(42));
+        });
+        std::jthread canceller([&] {
+            race.count_down();
+            race.wait();
+            source.request_stop();
+        });
+        race.count_down();
+        race.wait();
+        producer.join();
+        canceller.join();
+        REQUIRE(pushed.get());
+
+        auto status = result.wait_for(1s);
+        if (status != std::future_status::ready) {
+            source.request_stop();
+            status = result.wait_for(1s);
+        }
+        REQUIRE(status == std::future_status::ready);
+        const auto value = result.get();
+        if (value) {
+            CHECK(*value == 42);
+            CHECK(reader.size() == 0);
+        } else {
+            CHECK(value.error() == xtd::channel_read_errors::REQUEST_CANCELLED);
+            const auto queued = reader.try_read();
+            REQUIRE(queued.has_value());
+            CHECK(*queued == 42);
+        }
+        consumer.join();
+        CHECK(reader.size() == 0);
     }
 
     TEST_CASE_METHOD(ReaderTests, "should wait to read when channel is empty and open", "[channel][reader]")

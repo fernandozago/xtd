@@ -3,6 +3,7 @@
 #include <latch>
 #include <thread>
 #include <future>
+#include <vector>
 
 #include <xtd/channels.h>
 
@@ -303,6 +304,37 @@ namespace writer_tests {
         CHECK(*value == 42);
 
         CHECK_FALSE(reader.read().has_value());
+    }
+
+    TEST_CASE_METHOD(WriterTests, "completion wakes all blocked writers", "[channel][writer]")
+    {
+        constexpr std::size_t waiter_count = 3;
+        xtd::channel<int> channel(1);
+        xtd::channel_writer writer(channel);
+        REQUIRE(writer.push(0));
+        std::latch started{waiter_count};
+        std::vector<std::promise<bool>> promises(waiter_count);
+        std::vector<std::future<bool>> results;
+        std::vector<std::jthread> threads;
+        results.reserve(waiter_count);
+        threads.reserve(waiter_count);
+
+        for (std::size_t i = 0; i < waiter_count; ++i) {
+            results.emplace_back(promises[i].get_future());
+            threads.emplace_back([&, i](std::stop_token token) {
+                started.count_down();
+                promises[i].set_value(writer.push(token, static_cast<int>(i + 1)));
+            });
+        }
+
+        started.wait();
+        for (auto& result : results) CHECK(result.wait_for(50ms) == std::future_status::timeout);
+        writer.complete();
+        for (auto& result : results) {
+            REQUIRE(result.wait_for(1s) == std::future_status::ready);
+            CHECK_FALSE(result.get());
+        }
+        for (auto& thread : threads) thread.join();
     }
 
     TEST_CASE_METHOD(WriterTests, "cancel while waiting to push", "[channel][writer]")
