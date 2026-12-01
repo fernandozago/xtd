@@ -22,8 +22,6 @@ jobs:
       matrix:
         include:
           - os: windows-latest
-            preset: windows-msvc-debug
-          - os: windows-latest
             preset: windows-msvc-release
           - os: ubuntu-26.04
             preset: linux-gcc-release
@@ -41,20 +39,41 @@ jobs:
           test "$(g++ -dumpversion | cut -d. -f1)" = 15
           g++ --version
 
-      - name: Set up MSVC developer environment (Windows)
+      - name: Configure, build and test (Windows)
         if: runner.os == 'Windows'
-        uses: ilammy/msvc-dev-cmd@v1
-        with:
-          arch: x64
+        shell: cmd
+        run: |
+          for /f "usebackq tokens=*" %%i in (`"%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath`) do set "VS_PATH=%%i"
+          if not defined VS_PATH exit /b 1
+          call "%VS_PATH%\VC\Auxiliary\Build\vcvars64.bat"
+          if errorlevel 1 exit /b 1
+          cmake --preset ${{ matrix.preset }}
+          if errorlevel 1 exit /b 1
+          cmake --build --preset ${{ matrix.preset }} --parallel 4
+          if errorlevel 1 exit /b 1
+          ctest --preset ${{ matrix.preset }} --no-tests=error
+          if errorlevel 1 exit /b 1
 
-      - name: Configure
+      - name: Configure (Linux)
+        if: runner.os == 'Linux'
         run: cmake --preset ${{ matrix.preset }}
 
-      - name: Build
+      - name: Build (Linux)
+        if: runner.os == 'Linux'
         run: cmake --build --preset ${{ matrix.preset }} --parallel 4
 
-      - name: Test
-        run: ctest --preset ${{ matrix.preset }}
+      - name: Test (Linux)
+        if: runner.os == 'Linux'
+        run: ctest --preset ${{ matrix.preset }} --no-tests=error
+
+      - name: Upload Release test results
+        if: always() && !cancelled()
+        uses: actions/upload-artifact@v7
+        with:
+          name: release-test-results-${{ matrix.preset }}
+          path: build/${{ matrix.preset }}/test-results/*.xml
+          if-no-files-found: error
+          retention-days: 14
 
   test-suite:
     name: Test Suite
@@ -186,12 +205,12 @@ jobs:
   publish-tests:
     name: Publish Test Results
     needs:
-      - test-suite
+      - cmake-build
 
     if: >-
       ${{
         always() &&
-        needs.test-suite.result != 'cancelled' &&
+        needs.cmake-build.result != 'cancelled' &&
         (
           github.event_name != 'pull_request' ||
           github.event.pull_request.head.repo.full_name == github.repository
@@ -206,19 +225,39 @@ jobs:
       checks: write
 
     steps:
+      - name: Checkout repository
+        uses: actions/checkout@v5
+
+      - name: Download Release test results
+        uses: actions/download-artifact@v8
+        with:
+          pattern: release-test-results-*
+          path: release-test-results
+
       - name: Publish JUnit test results
         uses: dorny/test-reporter@v3
         with:
-          artifact: test-results
           name: C++ Tests
-          path: '*.xml'
+          path: 'release-test-results/**/*.xml'
           reporter: java-junit
-          report-title: C++ test results
+          report-title: C++ Release test results (Windows and Linux)
           use-actions-summary: true
           list-suites: all
           list-tests: all
           fail-on-empty: true
           fail-on-error: true
+
+      - name: Verify both platforms are represented
+        if: always() && !cancelled()
+        shell: bash
+        run: |
+          for preset in windows-msvc-release linux-gcc-release; do
+            dir="release-test-results/release-test-results-${preset}"
+            if ! find "$dir" -maxdepth 1 -name '*.xml' -type f -print -quit | grep -q .; then
+              echo "Missing Release test results for ${preset}" >&2
+              exit 1
+            fi
+          done
 
   publish-coverage:
     name: Publish Coverage
