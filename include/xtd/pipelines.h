@@ -714,7 +714,7 @@ public:
         }
         
         if (is_single_segment()) {
-            std::ranges::copy(first_segment().subspan(0, target_size), destination.begin());
+            std::memmove(destination.data(), first_segment().data(), target_size);
             return target_size;
         }
 
@@ -726,10 +726,9 @@ public:
 
             const std::size_t chunk_size = std::min(segment.size(), target_size - copied);
 
-            std::ranges::copy(
-                segment.subspan(0, chunk_size),
-                destination.subspan(copied, chunk_size).begin()
-            );
+            if (chunk_size != 0) {
+                std::memmove(destination.data() + copied, segment.data(), chunk_size);
+            }
 
             copied += chunk_size;
         }
@@ -753,6 +752,7 @@ public:
     [[nodiscard]]
     std::size_t copy_to(std::vector<std::byte>& destination) const noexcept
     {
+        if (destination.empty()) return 0;
         return copy_to(std::span<std::byte>{destination});
     }
 

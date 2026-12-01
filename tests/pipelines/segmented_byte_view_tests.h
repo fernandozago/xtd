@@ -685,6 +685,21 @@ TEST_CASE_METHOD(SegmentedByteViewTests, "copy_to(vector<byte>&)") {
     }
 }
 
+TEST_CASE_METHOD(SegmentedByteViewTests, "copy_to handles empty vectors and clipped single segments") {
+    const auto sequence = xtd::test_helper_segmented_byte_view::create_from_segments({"abcdef"});
+    const auto sliced = sequence.slice(1, 4);
+    std::vector<std::byte> empty;
+    CHECK(sliced.copy_to(empty) == 0);
+    CHECK(sliced.copy_to(std::span<std::byte>{}) == 0);
+    std::vector<std::byte> destination(3, std::byte{0});
+    const std::vector<std::byte> expected{std::byte{'b'}, std::byte{'c'}, std::byte{'d'}};
+    CHECK(sliced.copy_to(destination) == 3);
+    CHECK(destination == expected);
+    const auto empty_view = sequence.slice(0, 0);
+    CHECK(empty_view.copy_to(destination) == 0);
+    CHECK(destination == expected);
+}
+
 TEST_CASE_METHOD(SegmentedByteViewTests, "copy_to(T&) copies a scalar") {
     const std::uint32_t source = 0x12345678;
     const auto raw = std::span<const std::byte>{
