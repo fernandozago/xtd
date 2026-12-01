@@ -209,7 +209,7 @@ cmake --build --preset linux-gcc-coverage -j "$(nproc)"
 cmake --build --preset linux-gcc-coverage --target coverage
 ```
 
-The [GitHub Actions workflow](.github/workflows/tests-and-coverage.yml) runs on pushes and pull requests to `main`, or manually. Four hosted-runner jobs build and test Release and run benchmarks on Windows (MSVC) and Ubuntu 26.04 (GCC 15); only the OTEL service runs in Docker. The Linux test job also generates coverage. After the four jobs finish, CI combines the Windows and Linux Release JUnit results in one report and deploys successful Linux coverage reports from `main` to GitHub Pages. Benchmark results are available as platform-specific workflow artifacts. The repository's Pages source must be set to GitHub Actions.
+The [GitHub Actions workflow](.github/workflows/tests-and-coverage.yml) runs on pushes and pull requests to `main`, or manually. Two hosted-runner jobs configure, build, test Release and run benchmarks on Windows (MSVC) and Ubuntu 26.04 (GCC 15); only the OTEL service runs in Docker. The Linux job also generates coverage. After both jobs finish, CI combines the Windows and Linux Release JUnit results in one report and deploys successful Linux coverage reports from `main` to GitHub Pages. Benchmark results are available as platform-specific workflow artifacts. The repository's Pages source must be set to GitHub Actions.
 
 ## Project TODO
 

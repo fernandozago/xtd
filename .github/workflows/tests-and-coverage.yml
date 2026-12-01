@@ -11,7 +11,7 @@ on:
 
 jobs:
   test-windows:
-    name: Configure, Build, Test (Windows)
+    name: Build (Windows)
     runs-on: windows-2025-vs2026
 
     permissions:
@@ -21,35 +21,50 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v5
 
-      - name: Configure, build and test
-        shell: cmd
-        run: |
-          for /f "usebackq tokens=*" %%i in (`"%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath`) do set "VS_PATH=%%i"
-          if not defined VS_PATH exit /b 1
-          call "%VS_PATH%\VC\Auxiliary\Build\vcvars64.bat"
-          if errorlevel 1 exit /b 1
-          cmake --preset windows-msvc-release
-          if errorlevel 1 exit /b 1
-          cmake --build --preset windows-msvc-release --parallel 4
-          if errorlevel 1 exit /b 1
-          ctest --preset windows-msvc-release --no-tests=error
-          if errorlevel 1 exit /b 1
+      - name: Configure
+        run: cmake --preset windows-vs2026
+
+      - name: Build
+        run: cmake --build --preset windows-vs2026-release --parallel 4
+
+      - name: Test
+        run: ctest --preset windows-vs2026-release --no-tests=error
 
       - name: Upload Release test results
         if: always() && !cancelled()
         uses: actions/upload-artifact@v7
         with:
-          name: release-test-results-windows-msvc-release
-          path: build/windows-msvc-release/test-results/*.xml
+          name: release-test-results-windows-vs2026-release
+          path: build/windows-vs2026/test-results/*.xml
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Benchmark
+        id: benchmark
+        if: always() && !cancelled()
+        shell: pwsh
+        env:
+          CMAKE_BUILD_PARALLEL_LEVEL: 4
+        run: .\run_benchmarks.ps1
+
+      - name: Upload benchmark results
+        if: always() && !cancelled() && steps.benchmark.outcome == 'success'
+        uses: actions/upload-artifact@v7
+        with:
+          name: benchmark-results-windows
+          path: benchmarks/results/windows/*.md
           if-no-files-found: error
           retention-days: 14
 
   test-linux:
-    name: Configure, Build, Test (Linux)
+    name: Build (Linux)
     runs-on: ubuntu-26.04
 
     permissions:
       contents: read
+
+    outputs:
+      coverage-packaged: ${{ steps.package-coverage.outcome }}
 
     services:
       otel-lgtm:
@@ -71,10 +86,11 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v5
 
-      - name: Install coverage dependencies
+      - name: Install dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends lcov libcurl4-openssl-dev
+          sudo apt-get install -y --no-install-recommends lcov libcurl4-openssl-dev locales
+          sudo locale-gen en_US.UTF-8
 
       - name: Show tool versions
         run: |
@@ -89,13 +105,13 @@ jobs:
       - name: Verify Grafana collector
         run: curl --fail --silent --show-error http://127.0.0.1:13133/ready
 
-      - name: Configure Release
+      - name: Configure
         run: cmake --preset linux-gcc-release
 
-      - name: Build Release
+      - name: Build
         run: cmake --build --preset linux-gcc-release --parallel 4
 
-      - name: Test Release
+      - name: Test
         run: ctest --preset linux-gcc-release --no-tests=error
 
       - name: Upload Release test results
@@ -150,39 +166,15 @@ jobs:
           retention-days: 14
 
       - name: Package coverage report
+        id: package-coverage
         if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
         uses: actions/upload-pages-artifact@v5.0.0
         with:
           path: build/linux-gcc-coverage/coverage/html
 
-  benchmark-linux:
-    name: Benchmark (Linux)
-    runs-on: ubuntu-26.04
-
-    permissions:
-      contents: read
-
-    defaults:
-      run:
-        shell: bash
-
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@v5
-
-      - name: Install benchmark dependencies
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends libcurl4-openssl-dev locales
-          sudo locale-gen en_US.UTF-8
-
-      - name: Show tool versions
-        run: |
-          test "$(g++ -dumpversion | cut -d. -f1)" = 15
-          g++ --version
-          cmake --version
-
-      - name: Run benchmark suite
+      - name: Benchmark
+        id: benchmark
+        if: always() && !cancelled()
         env:
           LANG: en_US.UTF-8
           LC_ALL: en_US.UTF-8
@@ -190,35 +182,11 @@ jobs:
         run: ./run_benchmarks.sh
 
       - name: Upload benchmark results
+        if: always() && !cancelled() && steps.benchmark.outcome == 'success'
         uses: actions/upload-artifact@v7
         with:
           name: benchmark-results-linux
           path: benchmarks/results/linux/*.md
-          if-no-files-found: error
-          retention-days: 14
-
-  benchmark-windows:
-    name: Benchmark (Windows)
-    runs-on: windows-2025-vs2026
-
-    permissions:
-      contents: read
-
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@v5
-
-      - name: Run benchmark suite
-        shell: pwsh
-        env:
-          CMAKE_BUILD_PARALLEL_LEVEL: 4
-        run: .\run_benchmarks.ps1
-
-      - name: Upload benchmark results
-        uses: actions/upload-artifact@v7
-        with:
-          name: benchmark-results-windows
-          path: benchmarks/results/windows/*.md
           if-no-files-found: error
           retention-days: 14
 
@@ -227,8 +195,6 @@ jobs:
     needs:
       - test-linux
       - test-windows
-      - benchmark-linux
-      - benchmark-windows
 
     if: >-
       ${{
@@ -273,7 +239,7 @@ jobs:
         if: always() && !cancelled()
         shell: bash
         run: |
-          for preset in windows-msvc-release linux-gcc-release; do
+          for preset in windows-vs2026-release linux-gcc-release; do
             dir="release-test-results/release-test-results-${preset}"
             if ! find "$dir" -maxdepth 1 -name '*.xml' -type f -print -quit | grep -q .; then
               echo "Missing Release test results for ${preset}" >&2
@@ -286,15 +252,13 @@ jobs:
     needs:
       - test-linux
       - test-windows
-      - benchmark-linux
-      - benchmark-windows
 
     if: >-
       ${{
         always() && !cancelled() &&
         github.event_name != 'pull_request' &&
         github.ref == 'refs/heads/main' &&
-        needs.test-linux.result == 'success'
+        needs.test-linux.outputs.coverage-packaged == 'success'
       }}
 
     runs-on: ubuntu-latest
