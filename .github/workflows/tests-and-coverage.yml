@@ -25,23 +25,21 @@ jobs:
             preset: windows-msvc-debug
           - os: windows-latest
             preset: windows-msvc-release
-          - os: ubuntu-latest
+          - os: ubuntu-26.04
             preset: linux-gcc-release
-            container: gcc:15
-
-    container: ${{ matrix.container }}
 
     steps:
       - name: Checkout repository
         uses: actions/checkout@v5
 
-      - name: Install build tools (Linux)
+      - name: Install build dependencies (Linux)
         if: runner.os == 'Linux'
         shell: bash
         run: |
-          apt-get update
-          apt-get install -y --no-install-recommends cmake libcurl4-openssl-dev
-          rm -rf /var/lib/apt/lists/*
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libcurl4-openssl-dev
+          test "$(g++ -dumpversion | cut -d. -f1)" = 15
+          g++ --version
 
       - name: Set up MSVC developer environment (Windows)
         if: runner.os == 'Windows'
@@ -60,22 +58,22 @@ jobs:
 
   test-suite:
     name: Test Suite
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
 
     permissions:
       contents: read
 
-    container:
-      image: gcc:15
-
     services:
-        otel-lgtm:
-          image: grafana/otel-lgtm:latest
-          options: >-
-            --health-cmd "curl -fsS http://localhost:13133/ready"
-            --health-interval 2s
-            --health-timeout 5s
-            --health-retries 30
+      otel-lgtm:
+        image: grafana/otel-lgtm:latest
+        ports:
+          - 4318:4318
+          - 13133:13133
+        options: >-
+          --health-cmd "curl -fsS http://localhost:13133/ready"
+          --health-interval 2s
+          --health-timeout 5s
+          --health-retries 30
 
     defaults:
       run:
@@ -87,17 +85,13 @@ jobs:
 
       - name: Install coverage dependencies
         run: |
-          apt-get update
-
-          apt-get install -y --no-install-recommends \
-            cmake \
-            lcov \
-            libcurl4-openssl-dev
-
-          rm -rf /var/lib/apt/lists/*
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends lcov libcurl4-openssl-dev
 
       - name: Show tool versions
         run: |
+          test "$(g++ -dumpversion | cut -d. -f1)" = 15
+          test "$(gcov --version | sed -n '1s/.* //p' | cut -d. -f1)" = 15
           g++ --version
           gcov --version
           cmake --version
@@ -105,13 +99,10 @@ jobs:
           genhtml --version
 
       - name: Verify Grafana collector
-        run: curl --fail --silent --show-error http://otel-lgtm:13133/ready
+        run: curl --fail --silent --show-error http://127.0.0.1:13133/ready
 
       - name: Configure (coverage)
-        run: >-
-          cmake --preset linux-gcc-coverage
-          -DXTD_OTEL_DEBUG_TRANSPORT=ON
-          -DXTD_TEST_OTEL_ENDPOINT=http://otel-lgtm:4318/v1/logs
+        run: cmake --preset linux-gcc-coverage -DXTD_OTEL_DEBUG_TRANSPORT=ON
 
       - name: Build
         run: cmake --build --preset linux-gcc-coverage --parallel 4
@@ -160,13 +151,10 @@ jobs:
 
   benchmarks:
     name: Benchmark Suite
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
 
     permissions:
       contents: read
-
-    container:
-      image: gcc:15
 
     defaults:
       run:
@@ -176,22 +164,15 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v5
 
-      - name: Install locale dependencies
+      - name: Install benchmark dependencies
         run: |
-          apt-get update
-
-          apt-get install -y --no-install-recommends \
-            cmake \
-            libcurl4-openssl-dev \
-            locales
-
-          rm -rf /var/lib/apt/lists/*
-
-          echo "en_US.UTF-8 UTF-8" >> /etc/locale.gen
-          locale-gen en_US.UTF-8
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libcurl4-openssl-dev locales
+          sudo locale-gen en_US.UTF-8
 
       - name: Show tool versions
         run: |
+          test "$(g++ -dumpversion | cut -d. -f1)" = 15
           g++ --version
           cmake --version
 

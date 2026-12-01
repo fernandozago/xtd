@@ -63,7 +63,8 @@ function(xtd_enable_coverage target)
     endif()
 
     if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
-        target_compile_options(${target} PRIVATE --coverage -O0 -g)
+        # The tests update coverage counters from multiple threads.
+        target_compile_options(${target} PRIVATE --coverage -fprofile-update=atomic -O0 -g)
         target_link_options(${target} PRIVATE --coverage)
     elseif(CMAKE_CXX_COMPILER_ID MATCHES "Clang" AND NOT MSVC)
         target_compile_options(${target} PRIVATE -fprofile-instr-generate -fcoverage-mapping -O0 -g)
