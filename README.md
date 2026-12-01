@@ -111,18 +111,18 @@ OS-specific code lives in [`include/xtd/platform.h`](include/xtd/platform.h) (fi
 
 ## Samples
 
-Every sample is built as `xtd_sample_<name>` into `build/<preset>/bin/` (Visual Studio solutions: `bin/Debug` or `bin/Release`).
+Each sample has its own `samples/<name>/` directory and is built as `<name>` into `build/<preset>/bin/` (Visual Studio solutions: `bin/Debug` or `bin/Release`).
 
 | Sample | Demonstrates | Run |
 |---|---|---|
-| [channel.cpp](samples/channel.cpp) | Bounded or unbounded channels, multiple writers and readers, `emplace`, completion, and backlog validation | `xtd_sample_channel bounded` |
-| [pipeline.cpp](samples/pipeline.cpp) | Concurrent byte production, newline-delimited parsing, segmented reads, and backpressure | `xtd_sample_pipeline` |
-| [stdin.cpp](samples/stdin.cpp) | Inter-thread console communication using a pipeline, with the main thread consuming data | `xtd_sample_stdin` |
-| [Simple Chat Server](samples/chat.md) | A terminal-based TCP chat server with multiple clients and `/name` support | `xtd_sample_chat [port]` |
+| [channels.cpp](samples/channels/channels.cpp) | Bounded or unbounded channels, multiple writers and readers, `emplace`, completion, and backlog validation | `channels bounded` |
+| [pipelines.cpp](samples/pipelines/pipelines.cpp) | Concurrent byte production, newline-delimited parsing, segmented reads, and backpressure | `pipelines` |
+| [stdin.cpp](samples/stdin/stdin.cpp) | Inter-thread console communication using a pipeline, with the main thread consuming data | `stdin` |
+| [Simple Chat Server](samples/chat/chat.md) | A terminal-based TCP chat server with multiple clients and `/name` support | `chat [port]` |
 
 ```bash
-cmake --build --preset linux-gcc-release -j "$(nproc)" --target xtd_sample_chat
-build/linux-gcc-release/bin/xtd_sample_chat 9090
+cmake --build --preset linux-gcc-release -j "$(nproc)" --target chat
+build/linux-gcc-release/bin/chat 9090
 ```
 
 ## Benchmarks

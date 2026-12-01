@@ -82,12 +82,12 @@
                         header-only: nothing is compiled, no .lib is produced)
    tests                test suites and header self-containment check -> use xtd
    benchmarks           benchmark suites                             -> use xtd
-   samples/             xtd_sample_*                                 -> use xtd
+   samples/             channels, chat, pipelines, stdin             -> use xtd
    CMakePredefinedTargets/  CMake utility targets
 
  All binaries are written to:  build/<preset>/bin/
    tests                tests           (--lib=<suite> selects suites)
-   xtd_sample_<name>    samples         (e.g. xtd_sample_chat)
+   <name>               samples         (e.g. chat)
    benchmarks           benchmarks      (--lib=<name> selects benchmarks)
 
 
@@ -114,7 +114,7 @@
    4. Tests: Test > Test Explorer > Run All.
       (Tests are registered through CTest.)
    5. To run/debug a sample: select the startup item
-      (e.g. "xtd_sample_chat.exe") in the list next to the green button and press F5.
+      (e.g. "chat.exe") in the list next to the green button and press F5.
 
  3.3 Option B - Generate a solution (.slnx / .sln)
 
@@ -222,7 +222,7 @@
    You can also run make directly in the generated folder:
 
        make -C build/linux-gcc-release -j "$(nproc)"
-       make -C build/linux-gcc-release xtd_sample_chat      # a single project
+       make -C build/linux-gcc-release chat      # a single project
 
    Available presets:
        linux-gcc-debug      linux-gcc-release
@@ -299,17 +299,17 @@
    controlled way and the test passes, but it takes a few seconds.
 
  5.2 Samples
-       build/<preset>/bin/xtd_sample_channel bounded
-       build/<preset>/bin/xtd_sample_pipeline
-       build/<preset>/bin/xtd_sample_stdin
-       build/<preset>/bin/xtd_sample_chat [port]        (default: 9090)
+       build/<preset>/bin/channels bounded
+       build/<preset>/bin/pipelines
+       build/<preset>/bin/stdin
+       build/<preset>/bin/chat [port]        (default: 9090)
 
    Chat: connect with a "raw" TCP client:
        Linux:    nc localhost 9090
        Windows:  ncat localhost 9090   (Nmap)  or  PuTTY "Raw" mode,
                  or  telnet localhost 9090
    Press Enter in the server terminal to stop it.
-   Details: samples/chat.md
+   Details: samples/chat/chat.md
 
  5.3 Benchmarks
    Use the scripts in the project root. They build in Release and run the
@@ -456,5 +456,5 @@
       Prefer Windows Terminal; the classic console may lack emoji fonts.
 
  Windows Firewall blocks the chat
-   -> Allow xtd_sample_chat.exe when Windows asks, or use local
+   -> Allow chat.exe when Windows asks, or use local
       connections only (localhost).

@@ -757,7 +757,7 @@ logger.add_sink<xtd::otel_sink>(xtd::otel_sink_opts{
 
 ## See also
 
-- [`samples/chat.cpp`](../samples/chat.cpp)
+- [`samples/chat/chat.cpp`](../samples/chat/chat.cpp)
 - [`tests/logging.cpp`](../tests/logging.cpp)
 - [`include/xtd/logging.h`](../include/xtd/logging.h)
 - [Channel API reference](channels.md)

@@ -1,4 +1,4 @@
-#include "chat/server.h"
+#include "server.h"
 #include <xtd/logging.h>
 #include <xtd/platform.h>
 #include <filesystem>
@@ -9,8 +9,8 @@
  Simple chat server
  
  Build and run (see README.txt for every platform):
-  xtd_sample_chat               # Uses default port 9090
-  xtd_sample_chat 8080          # Uses port 8080
+  chat               # Uses default port 9090
+  chat 8080          # Uses port 8080
 
  Connect using netcat (nc) or any raw TCP client (Windows: ncat, telnet, PuTTY "Raw"):
    nc <server-ip-address> <port>
