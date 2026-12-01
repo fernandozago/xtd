@@ -6,7 +6,9 @@
 #include "../third_party/catch2/catch_amalgamated.hpp"
 #include <xtd/concurrent_cache.h>
 
-struct ConcurrentCacheTests {};
+struct ConcurrentCacheTests
+{
+};
 
 TEST_CASE_METHOD(ConcurrentCacheTests, "simple test: concurrent_cache can store and retrieve values")
 {
@@ -32,11 +34,12 @@ TEST_CASE_METHOD(ConcurrentCacheTests, "simple test: concurrent_cache get_or_cre
     CHECK(cache.size() == 0);
     CHECK(cache.empty());
     CHECK_FALSE(cache.contains(1));
-    
+
     int external_data = 10;
-    const xtd::cache_value result = cache.get_or_create(1, [&external_data](const int key) {
-        return external_data + key;
-    });
+    const xtd::cache_value result = cache.get_or_create(1, [&external_data](const int key)
+                                                        {
+                                                            return external_data + key;
+                                                        });
     CHECK(result);
     CHECK(*result == 11);
     CHECK(cache.size() == 1);
@@ -46,14 +49,15 @@ TEST_CASE_METHOD(ConcurrentCacheTests, "simple test: concurrent_cache get_or_cre
 
 TEST_CASE_METHOD(ConcurrentCacheTests, "erased value remains valid while caller owns it")
 {
-    struct tracked_value {
+    struct tracked_value
+    {
         int m_id;
         std::string m_name;
     };
 
     xtd::concurrent_cache<std::size_t, tracked_value> cache;
 
-    const xtd::cache_value value = cache.insert_or_assign( 1, 10, std::string{"this should be still alive"});
+    const xtd::cache_value value = cache.insert_or_assign(1, 10, std::string{ "this should be still alive" });
 
     REQUIRE(value);
     REQUIRE(cache.contains(1));
@@ -71,11 +75,12 @@ TEST_CASE_METHOD(ConcurrentCacheTests, "erased value remains valid while caller 
 
 TEST_CASE_METHOD(ConcurrentCacheTests, "simple test: concurrent_cache can store and retrieve custom type")
 {
-    struct my_data{
+    struct my_data
+    {
         int id;
         std::string b;
     };
-    
+
     xtd::concurrent_cache<int, my_data> cache;
     CHECK(cache.size() == 0);
     CHECK(cache.empty());
@@ -94,7 +99,7 @@ TEST_CASE_METHOD(ConcurrentCacheTests, "simple test: concurrent_cache can store 
     }
 
     {
-        const xtd::cache_value value = cache.insert_or_assign(1, my_data{2, "test2"});
+        const xtd::cache_value value = cache.insert_or_assign(1, my_data{ 2, "test2" });
         CHECK(value);
         CHECK(cache.size() == 1);
         CHECK_FALSE(cache.empty());
@@ -107,45 +112,49 @@ TEST_CASE_METHOD(ConcurrentCacheTests, "simple test: concurrent_cache protects a
 {
     xtd::concurrent_cache<std::size_t, std::size_t> cache;
 
-    std::atomic_size_t loader_calls{0};
-    std::barrier start{10};
+    std::atomic_size_t loader_calls{ 0 };
+    std::barrier start{ 10 };
 
-    const auto loader = [&loader_calls](const std::size_t key) {
-            ++loader_calls;
-            std::this_thread::sleep_for(std::chrono::milliseconds{100});
-            return key * 2;
-        };
+    const auto loader = [&loader_calls](const std::size_t key)
+    {
+        ++loader_calls;
+        std::this_thread::sleep_for(std::chrono::milliseconds{ 100 });
+        return key * 2;
+    };
 
     std::vector<std::thread> threads;
     std::vector<xtd::cache_value<std::size_t>> results(10);
 
-    for (std::size_t i = 0; i < 10; ++i) {
-        threads.emplace_back([&cache, &results, &loader, &start, i] {
-            start.arrive_and_wait();
-            results[i] = cache.get_or_create(i % 3, loader);
-        });
+    for (std::size_t i = 0; i < 10; ++i)
+    {
+        threads.emplace_back([&cache, &results, &loader, &start, i]
+                             {
+                                 start.arrive_and_wait();
+                                 results[i] = cache.get_or_create(i % 3, loader);
+                             });
     }
 
-    for (auto& thread : threads) {
+    for (auto& thread : threads)
+    {
         thread.join();
     }
 
     // Three distinct keys: 0, 1 and 2.
     CHECK(loader_calls.load() == 3);
 
-    for (std::size_t i = 0; i < results.size(); ++i) {
+    for (std::size_t i = 0; i < results.size(); ++i)
+    {
         REQUIRE(results[i]);
         CHECK(*results[i] == (i % 3) * 2);
     }
 
     // Calls for the same key receive the same shared_ptr.
-    for (std::size_t i = 0; i < results.size(); ++i) {
-        for (std::size_t j = i + 1; j < results.size(); ++j) {
-            if (i % 3 == j % 3) {
+    for (std::size_t i = 0; i < results.size(); ++i)
+        for (std::size_t j = i + 1; j < results.size(); ++j)
+        {
+            if (i % 3 == j % 3)
                 CHECK(results[i] == results[j]);
-            }
         }
-    }
 }
 
 TEST_CASE_METHOD(ConcurrentCacheTests, "concurrent_cache propagates loader failure and allows retry")
@@ -155,46 +164,50 @@ TEST_CASE_METHOD(ConcurrentCacheTests, "concurrent_cache propagates loader failu
 
     xtd::concurrent_cache<std::size_t, std::size_t> cache;
 
-    std::atomic_size_t loader_calls{0};
-    std::barrier start{thread_count};
+    std::atomic_size_t loader_calls{ 0 };
+    std::barrier start{ thread_count };
 
-    const auto failing_loader = [&loader_calls](const std::size_t) -> std::size_t {
+    const auto failing_loader = [&loader_calls](const std::size_t) -> std::size_t
+    {
         ++loader_calls;
 
         // Keep the loader active long enough for the other callers
         // to join the same in-flight operation.
-        std::this_thread::sleep_for(std::chrono::milliseconds{100});
+        std::this_thread::sleep_for(std::chrono::milliseconds{ 100 });
 
-        throw std::runtime_error{"load failed"};
+        throw std::runtime_error{ "load failed" };
     };
 
     std::vector<std::thread> threads;
     std::vector<std::exception_ptr> errors(thread_count);
 
-    for (std::size_t i = 0; i < thread_count; ++i) {
-        threads.emplace_back([&cache, &start, &failing_loader, &errors, i] {
-            start.arrive_and_wait();
+    for (std::size_t i = 0; i < thread_count; ++i)
+    {
+        threads.emplace_back([&cache, &start, &failing_loader, &errors, i]
+                             {
+                                 start.arrive_and_wait();
 
-            try {
-                static_cast<void>(cache.get_or_create(key, failing_loader));
-            }
-            catch (...) {
-                errors[i] = std::current_exception();
-            }
-        });
+                                 try
+                                 {
+                                     static_cast<void>(cache.get_or_create(key, failing_loader));
+                                 }
+                                 catch (...)
+                                 {
+                                     errors[i] = std::current_exception();
+                                 }
+                             });
     }
 
-    for (auto& thread : threads) {
+    for (auto& thread : threads)
         thread.join();
-    }
 
     // Cache stampede protection: only one loader executed.
     CHECK(loader_calls.load() == 1);
 
     // Every caller received the loader exception.
-    for (const auto& error : errors) {
+    for (const auto& error : errors)
+    {
         REQUIRE(error);
-
         CHECK_THROWS_MATCHES(
             std::rethrow_exception(error),
             std::runtime_error,
@@ -205,7 +218,8 @@ TEST_CASE_METHOD(ConcurrentCacheTests, "concurrent_cache propagates loader failu
     // allowing a subsequent call to retry successfully.
     const auto value = cache.get_or_create(
         key,
-        [&loader_calls](const std::size_t current_key) {
+        [&loader_calls](const std::size_t current_key)
+        {
             ++loader_calls;
             return current_key * 2;
         });
@@ -283,11 +297,12 @@ TEST_CASE_METHOD(ConcurrentCacheTests, "get_or_create does not invoke loader whe
 
     const auto inserted = cache.insert_or_assign(10, 20);
 
-    std::atomic_size_t loader_calls{0};
+    std::atomic_size_t loader_calls{ 0 };
 
     const auto result = cache.get_or_create(
         10,
-        [&loader_calls](const std::size_t key) {
+        [&loader_calls](const std::size_t key)
+        {
             ++loader_calls;
             return key * 10;
         });
@@ -310,16 +325,17 @@ TEST_CASE_METHOD(ConcurrentCacheTests, "explicit insertion wins over an active g
         loader_started_promise.get_future();
 
     std::promise<void> continue_loader_promise;
-    std::shared_future<void> continue_loader =
-        continue_loader_promise.get_future().share();
+    std::shared_future<void> continue_loader = continue_loader_promise.get_future().share();
 
     xtd::cache_value<std::size_t> loaded_result;
 
     std::thread loader_thread{
-        [&] {
+        [&]
+        {
             loaded_result = cache.get_or_create(
                 key,
-                [&](const std::size_t current_key) {
+                [&](const std::size_t current_key)
+                {
                     loader_started_promise.set_value();
 
                     continue_loader.wait();
@@ -361,7 +377,7 @@ struct tracked_value
 
     int m_id{};
     std::string m_name;
-    bool moved_from{false};
+    bool moved_from{ false };
 
     tracked_value()
     {
@@ -369,22 +385,22 @@ struct tracked_value
     }
 
     tracked_value(int id, std::string name)
-        : m_id{id}
-        , m_name{std::move(name)}
+        : m_id{ id }
+        , m_name{ std::move(name) }
     {
         ++direct_constructions;
     }
 
     tracked_value(const tracked_value& other)
-        : m_id{other.m_id}
-        , m_name{other.m_name}
+        : m_id{ other.m_id }
+        , m_name{ other.m_name }
     {
         ++copy_constructions;
     }
 
     tracked_value(tracked_value&& other) noexcept
-        : m_id{other.m_id}
-        , m_name{std::move(other.m_name)}
+        : m_id{ other.m_id }
+        , m_name{ std::move(other.m_name) }
     {
         ++move_constructions;
         other.moved_from = true;
@@ -447,8 +463,7 @@ TEST_CASE_METHOD(ConcurrentCacheTests, "insert_or_assign perfectly forwards all 
             .expected_move_constructions = 0,
             .expected_destructions = 0,
             .has_source = true,
-            .expected_source_moved = false
-        },
+            .expected_source_moved = false },
         test_case{
             .name = "copies a const lvalue",
             .invocation = invocation_type::const_lvalue,
@@ -459,8 +474,7 @@ TEST_CASE_METHOD(ConcurrentCacheTests, "insert_or_assign perfectly forwards all 
             .expected_move_constructions = 0,
             .expected_destructions = 0,
             .has_source = true,
-            .expected_source_moved = false
-        },
+            .expected_source_moved = false },
         test_case{
             .name = "moves an explicitly moved lvalue",
             .invocation = invocation_type::moved_lvalue,
@@ -471,8 +485,7 @@ TEST_CASE_METHOD(ConcurrentCacheTests, "insert_or_assign perfectly forwards all 
             .expected_move_constructions = 1,
             .expected_destructions = 0,
             .has_source = true,
-            .expected_source_moved = true
-        },
+            .expected_source_moved = true },
         test_case{
             .name = "moves a temporary value",
             .invocation = invocation_type::temporary,
@@ -483,8 +496,7 @@ TEST_CASE_METHOD(ConcurrentCacheTests, "insert_or_assign perfectly forwards all 
             .expected_move_constructions = 1,
             .expected_destructions = 1,
             .has_source = false,
-            .expected_source_moved = false
-        },
+            .expected_source_moved = false },
         test_case{
             .name = "constructs directly from arguments",
             .invocation = invocation_type::constructor_arguments,
@@ -495,8 +507,7 @@ TEST_CASE_METHOD(ConcurrentCacheTests, "insert_or_assign perfectly forwards all 
             .expected_move_constructions = 0,
             .expected_destructions = 0,
             .has_source = false,
-            .expected_source_moved = false
-        },
+            .expected_source_moved = false },
         test_case{
             .name = "default constructs the value",
             .invocation = invocation_type::default_constructor,
@@ -507,12 +518,13 @@ TEST_CASE_METHOD(ConcurrentCacheTests, "insert_or_assign perfectly forwards all 
             .expected_move_constructions = 0,
             .expected_destructions = 0,
             .has_source = false,
-            .expected_source_moved = false
-        }
+            .expected_source_moved = false }
     };
 
-    for (const auto& test : test_cases) {
-        DYNAMIC_SECTION("insert_or_assign " << test.name) {
+    for (const auto& test : test_cases)
+    {
+        DYNAMIC_SECTION("insert_or_assign " << test.name)
+        {
             xtd::concurrent_cache<std::size_t, tracked_value> cache;
 
             /*
@@ -522,13 +534,14 @@ TEST_CASE_METHOD(ConcurrentCacheTests, "insert_or_assign perfectly forwards all 
              */
             std::unique_ptr<tracked_value> source;
 
-            switch (test.invocation) {
+            switch (test.invocation)
+            {
                 case invocation_type::lvalue:
                 case invocation_type::const_lvalue:
                 case invocation_type::moved_lvalue:
                     source = std::make_unique<tracked_value>(
                         test.expected_id,
-                        std::string{test.expected_name});
+                        std::string{ test.expected_name });
                     break;
 
                 case invocation_type::temporary:
@@ -541,7 +554,8 @@ TEST_CASE_METHOD(ConcurrentCacheTests, "insert_or_assign perfectly forwards all 
 
             xtd::cache_value<tracked_value> current;
 
-            switch (test.invocation) {
+            switch (test.invocation)
+            {
                 case invocation_type::lvalue:
                     current = cache.insert_or_assign(1, *source);
                     break;
@@ -563,15 +577,14 @@ TEST_CASE_METHOD(ConcurrentCacheTests, "insert_or_assign perfectly forwards all 
                         1,
                         tracked_value{
                             test.expected_id,
-                            std::string{test.expected_name}
-                        });
+                            std::string{ test.expected_name } });
                     break;
 
                 case invocation_type::constructor_arguments:
                     current = cache.insert_or_assign(
                         1,
                         test.expected_id,
-                        std::string{test.expected_name});
+                        std::string{ test.expected_name });
                     break;
 
                 case invocation_type::default_constructor:
@@ -588,17 +601,15 @@ TEST_CASE_METHOD(ConcurrentCacheTests, "insert_or_assign perfectly forwards all 
             CHECK(tracked_value::move_constructions == test.expected_move_constructions);
             CHECK(tracked_value::destructions == test.expected_destructions);
 
-            if (test.has_source) {
+            if (test.has_source)
+            {
                 REQUIRE(source);
 
                 CHECK(current.get() != source.get());
                 CHECK(
-                    source->moved_from ==
-                    test.expected_source_moved);
+                    source->moved_from == test.expected_source_moved);
             }
-            else {
-                CHECK_FALSE(source);
-            }
+            else CHECK_FALSE(source);
 
             const auto cached = cache.get(1);
 
