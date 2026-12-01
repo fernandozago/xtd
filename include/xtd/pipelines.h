@@ -217,10 +217,10 @@ private:
         std::size_t end;
     };
 
-    using segment = std::span<const std::byte>;
+    using segment_span = std::span<const std::byte>;
     static constexpr std::size_t npos = std::numeric_limits<std::size_t>::max();
     struct node {
-        segment bytes;
+        segment_span bytes;
         std::size_t previous;
         std::size_t next;
     };
@@ -254,13 +254,13 @@ public:
             std::size_t m_index = npos;
             iterator(const segment_range* range, std::size_t index) noexcept : m_range(range), m_index(index) {}
         public:
-            using value_type = segment;
+            using value_type = segment_span;
             using difference_type = std::ptrdiff_t;
             using iterator_category = std::bidirectional_iterator_tag;
             using iterator_concept = std::bidirectional_iterator_tag;
             iterator() = default;
-            segment operator*() const noexcept {
-                const segment bytes = (*m_range->m_nodes)[m_index].bytes;
+            segment_span operator*() const noexcept {
+                const segment_span bytes = (*m_range->m_nodes)[m_index].bytes;
                 const std::size_t start = m_index == m_range->m_first ? m_range->m_first_offset : 0;
                 const std::size_t end = m_index == m_range->m_last ? m_range->m_last_end : bytes.size();
                 return bytes.subspan(start, end - start);
@@ -283,8 +283,8 @@ public:
         [[nodiscard]] iterator end() const noexcept { return {this, npos}; }
         [[nodiscard]] auto rbegin() const noexcept { return std::make_reverse_iterator(end()); }
         [[nodiscard]] auto rend() const noexcept { return std::make_reverse_iterator(begin()); }
-        [[nodiscard]] segment front() const noexcept { return *begin(); }
-        [[nodiscard]] segment operator[](std::size_t index) const noexcept {
+        [[nodiscard]] segment_span front() const noexcept { return *begin(); }
+        [[nodiscard]] segment_span operator[](std::size_t index) const noexcept {
             auto it = begin();
             while (index-- != 0) ++it;
             return *it;
@@ -299,7 +299,7 @@ private:
         }
     }
 
-    void append_segment(segment item) {
+    void append_segment(segment_span item) {
         if (!m_nodes) m_nodes = std::make_shared<std::vector<node>>();
         const std::size_t index = m_nodes->size();
         m_nodes->push_back({item, m_last, npos});
