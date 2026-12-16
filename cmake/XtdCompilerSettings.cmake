@@ -71,9 +71,39 @@ function(xtd_enable_coverage target)
     endif()
 endfunction()
 
+# Keeps a copy of the latest build's compile_commands.json in build/, where clangd finds it by
+# itself: editors follow the last compiler used. Coverage builds are left out because they
+# don't include the samples and benchmarks.
+function(xtd_share_compile_commands)
+    if(XTD_ENABLE_COVERAGE OR NOT CMAKE_GENERATOR MATCHES "Makefiles|Ninja")
+        return()
+    endif()
+
+    # Copied while building: CMake only writes the file after this script has finished.
+    add_custom_target(compile_commands
+        COMMAND ${CMAKE_COMMAND} -E make_directory "${PROJECT_SOURCE_DIR}/build"
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different
+            "${PROJECT_BINARY_DIR}/compile_commands.json"
+            "${PROJECT_SOURCE_DIR}/build/compile_commands.json"
+        VERBATIM
+        COMMENT "Updating build/compile_commands.json"
+    )
+
+    # cl.exe gets the standard library folders from the Visual Studio prompt. Write them to the
+    # compile commands too, because clangd runs outside that prompt and may not find them.
+    if(MSVC)
+        file(TO_CMAKE_PATH "$ENV{INCLUDE}" system_includes)
+        set(CMAKE_CXX_STANDARD_INCLUDE_DIRECTORIES "${system_includes}" PARENT_SCOPE)
+    endif()
+endfunction()
+
 # Common settings for every executable produced by this repository.
 function(xtd_configure_executable target)
     target_link_libraries(${target} PRIVATE xtd::xtd)
+
+    if(TARGET compile_commands)
+        add_dependencies(${target} compile_commands)
+    endif()
 
     if(MSVC)
         # Large translation units (Catch2 + header-only library).

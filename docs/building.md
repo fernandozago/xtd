@@ -61,9 +61,10 @@ cmake --preset gcc-release -DCMAKE_CXX_COMPILER=g++-14
 cmake --build --preset gcc-release
 ```
 
-For auto-completion in editors that use clangd, such as VS Code, build a Debug version once. It
-writes the `compile_commands.json` that clangd reads. [`.clangd`](../.clangd) uses the one from
-`clang-debug`; for GCC or MSVC, change the folder in that file.
+Auto-completion in editors that use clangd, such as VS Code, needs no setup: every CMake
+build (except the coverage ones) updates `build/compile_commands.json`, and clangd finds it
+there. It follows the last compiler and configuration you built. If the editor doesn't notice a change, restart
+clangd (in VS Code: Ctrl+Shift+P > **clangd: Restart language server**).
 
 ## Visual Studio
 

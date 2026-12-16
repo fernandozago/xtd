@@ -37,6 +37,8 @@ if(PROJECT_IS_TOP_LEVEL)
     if(NOT CMAKE_RUNTIME_OUTPUT_DIRECTORY)
         set(CMAKE_RUNTIME_OUTPUT_DIRECTORY "${PROJECT_BINARY_DIR}/bin")
     endif()
+
+    xtd_share_compile_commands()
 endif()
 
 # -----------------------------------------------------------------------------
