@@ -309,7 +309,7 @@ The channel benchmark covers:
 * Multi-thread unbounded channel with background consumers.
 
 Source: [benchmarks/channels.cpp](benchmarks/channels.cpp)  
-Current recorded output: [benchmarks/results/linux/channels.md](benchmarks/results/linux/channels.md)
+Current recorded output: [benchmarks/results/gcc/channels.md](benchmarks/results/gcc/channels.md)
 
 ### Pipeline Benchmark
 
@@ -323,11 +323,11 @@ The pipeline benchmark transfers data between a writer and a background reader u
 * 32 KiB
 
 Source: [benchmarks/pipelines.cpp](benchmarks/pipelines.cpp)  
-Recorded output: [benchmarks/results/linux/pipelines.md](benchmarks/results/linux/pipelines.md)
+Recorded output: [benchmarks/results/gcc/pipelines.md](benchmarks/results/gcc/pipelines.md)
 
 Existing pipeline and memory-pool reports may include historical results for
 allocator choices that have since been removed. Re-run the benchmarks to update them.
-Results are stored per platform in `benchmarks/results/linux/` and `benchmarks/results/windows/`.
+Results are stored per compiler, in `benchmarks/results/<gcc|clang|msvc>/`.
 
 See [Commands](#commands) to run every benchmark. To run only some, build in Release and call the
 program directly:
@@ -337,9 +337,8 @@ build/gcc/bin/Release/benchmarks --lib=channels              # one benchmark
 build/gcc/bin/Release/benchmarks --lib=channels,pipelines    # several benchmarks
 ```
 
-The results are printed on the screen and saved to `benchmarks/results/<linux|windows>/<name>.md`,
-replacing the previous ones. Debug builds only print them. GCC and Clang save to the same
-`linux` folder, so the last one to run wins.
+The results are printed on the screen and saved to `benchmarks/results/<gcc|clang|msvc>/<name>.md`,
+replacing the previous ones. Debug builds only print them.
 
 Available benchmarks: `channels`, `concurrent_cache`, `memory_pools`, `pipelines`.
 

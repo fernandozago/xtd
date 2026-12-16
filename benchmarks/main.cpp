@@ -1,8 +1,6 @@
 #define ANKERL_NANOBENCH_IMPLEMENT
 #include <nanobench.h>
 
-#include <xtd/platform.h>
-
 #include <filesystem>
 #include <fstream>
 #include <iostream>
@@ -36,7 +34,7 @@ namespace
     void usage()
     {
         std::cout << "Usage: benchmarks [--lib=<name>[,<name>...]] [--list] [--help]\n"
-                     "Release builds save each result to benchmarks/results/<linux|windows>/<name>.md\n";
+                     "Release builds save each result to benchmarks/results/<gcc|clang|msvc>/<name>.md\n";
     }
 
     // Forwards everything written to std::cout and keeps a copy of it.
@@ -74,13 +72,15 @@ namespace
 
     bool save_result(std::string_view name, const std::string& text)
     {
-#ifdef XTD_PLATFORM_WINDOWS
-        constexpr auto platform = "windows";
+#if defined(__clang__)
+        constexpr auto compiler = "clang";
+#elif defined(_MSC_VER)
+        constexpr auto compiler = "msvc";
 #else
-        constexpr auto platform = "linux";
+        constexpr auto compiler = "gcc";
 #endif
         // Both builds compile with absolute paths, so this is the benchmarks/ source folder.
-        const auto directory = std::filesystem::path(__FILE__).parent_path() / "results" / platform;
+        const auto directory = std::filesystem::path(__FILE__).parent_path() / "results" / compiler;
         const auto path = directory / (std::string(name) + ".md");
 
         std::error_code ignored;

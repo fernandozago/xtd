@@ -119,9 +119,8 @@ build/gcc/bin/Release/benchmarks --list                      # names
 ```
 
 The results are printed on the screen and saved to
-`benchmarks/results/<linux|windows>/<name>.md`, replacing the previous ones. Debug
-builds only print them. GCC and Clang save to the same `linux` folder, so the last one to run
-wins.
+`benchmarks/results/<gcc|clang|msvc>/<name>.md`, replacing the previous ones. Debug
+builds only print them.
 
 ## Adding files
 
