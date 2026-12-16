@@ -370,14 +370,13 @@ build/gcc/bin/Release/tests --lib=channels,pipelines
 
 Available suites: `channels`, `concurrent_cache`, `logging`, `pipelines`. The exit code is non-zero when a test fails.
 
-The [GitHub Actions workflow](.github/workflows/tests-and-coverage.yml) runs on pushes and pull requests to `main`, or manually. It has one job per compiler, which builds everything, then runs every test and benchmark in Release. Another job runs the tests with sanitizers:
+The [GitHub Actions workflow](.github/workflows/tests-and-coverage.yml) runs on pushes and pull requests to `main`, or manually. It has one job per compiler, and each one builds everything, then runs every test and benchmark in Release. The clang job also runs the tests with sanitizers, and the gcc job creates the coverage report:
 
 | Job | Runs on | Commands |
 |---|---|---|
 | **Build msvc** | Windows Server 2025 | `msvc-release`, `msvc-tests-run`, `msvc-benchmarks-run` |
-| **Build clang** | Ubuntu 26.04 | `clang-release`, `clang-tests-run`, `clang-benchmarks-run` |
+| **Build clang** | Ubuntu 26.04 | `clang-release`, `clang-tests-run`, `clang-benchmarks-run`, `clang-tsan-run`, `clang-asan-run` |
 | **Build gcc** | Ubuntu 26.04 | `gcc-release`, `gcc-tests-run`, `gcc-benchmarks-run`, `gcc-coverage-run` |
-| **Sanitizers (clang)** | Ubuntu 26.04 | `clang-tsan-run`, `clang-asan-run` |
 
 CI then publishes the test results of the three compilers in one report and, on `main`, deploys the GCC coverage report to GitHub Pages. The benchmark results are only printed in the log of each job. The repository's Pages source must be set to GitHub Actions.
 

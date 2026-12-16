@@ -25,16 +25,26 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v5
 
-      # cl.exe is only available after running vcvars64.bat, in the same step.
-      - name: Build, test and benchmark
-        shell: cmd
+      # cl.exe needs the variables set by vcvars64.bat: pass them on to the next steps.
+      - name: Set up the compiler
         run: |
-          for /f "usebackq delims=" %%i in (`"%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath`) do call "%%i\VC\Auxiliary\Build\vcvars64.bat"
-          cmake --workflow msvc-release || exit /b 1
-          cmake --workflow msvc-tests-run || exit /b 1
-          cmake --workflow msvc-benchmarks-run || exit /b 1
+          $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+          $vs = & $vswhere -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+          cmd /c "call `"$vs\VC\Auxiliary\Build\vcvars64.bat`" >nul && set" |
+            Where-Object { $_ -match '^(PATH|INCLUDE|LIB|LIBPATH)=' } |
+            Add-Content $env:GITHUB_ENV
+
+      - name: Build
+        run: cmake --workflow msvc-release
+
+      - name: Test
+        run: cmake --workflow msvc-tests-run
+
+      - name: Benchmark
+        run: cmake --workflow msvc-benchmarks-run
 
       - name: Upload test results
+        # Also after a failure, so the report shows which tests failed.
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v7
         with:
@@ -63,7 +73,17 @@ jobs:
       - name: Test
         run: cmake --workflow clang-tests-run
 
+      - name: Benchmark
+        run: cmake --workflow clang-benchmarks-run
+
+      - name: Sanitizer (data races)
+        run: cmake --workflow clang-tsan-run
+
+      - name: Sanitizer (memory errors and undefined behavior)
+        run: cmake --workflow clang-asan-run
+
       - name: Upload test results
+        # Also after a failure, so the report shows which tests failed.
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v7
         with:
@@ -71,29 +91,6 @@ jobs:
           path: build/clang/test-results/*.xml
           if-no-files-found: error
           retention-days: 14
-
-      - name: Benchmark
-        run: cmake --workflow clang-benchmarks-run
-
-  sanitizers:
-    name: Sanitizers (clang)
-    runs-on: ubuntu-26.04
-
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@v5
-
-      - name: Install dependencies
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends clang libcurl4-openssl-dev
-
-      - name: Data races
-        run: cmake --workflow clang-tsan-run
-
-      - name: Memory errors and undefined behavior
-        if: ${{ !cancelled() }}
-        run: cmake --workflow clang-asan-run
 
   gcc:
     name: Build gcc
@@ -128,15 +125,6 @@ jobs:
       - name: Test
         run: cmake --workflow gcc-tests-run
 
-      - name: Upload test results
-        if: ${{ !cancelled() }}
-        uses: actions/upload-artifact@v7
-        with:
-          name: test-results-gcc
-          path: build/gcc/test-results/*.xml
-          if-no-files-found: error
-          retention-days: 14
-
       - name: Benchmark
         run: cmake --workflow gcc-benchmarks-run
 
@@ -148,6 +136,16 @@ jobs:
         uses: actions/upload-pages-artifact@v5.0.0
         with:
           path: build/gcc-coverage/coverage/html
+
+      - name: Upload test results
+        # Also after a failure, so the report shows which tests failed.
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: test-results-gcc
+          path: build/gcc/test-results/*.xml
+          if-no-files-found: error
+          retention-days: 14
 
   publish-tests:
     name: Publish test results
