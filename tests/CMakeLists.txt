@@ -18,6 +18,8 @@ endif()
 add_executable(tests ${XTD_TEST_SOURCES} ${XTD_HEADER_CHECKS} "${catch2_source}")
 target_include_directories(tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
 target_include_directories(tests SYSTEM PRIVATE "${catch2_dir}")
+# Some tests use REQUIRE from several threads.
+target_compile_definitions(tests PRIVATE CATCH_CONFIG_THREAD_SAFE_ASSERTIONS)
 if(WIN32)
     # Process memory statistics (GetProcessMemoryInfo) used by the pipeline memory tests.
     target_link_libraries(tests PRIVATE psapi)

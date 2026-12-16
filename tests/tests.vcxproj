@@ -35,6 +35,8 @@
   </PropertyGroup>
   <ItemDefinitionGroup>
     <ClCompile>
+      <!-- Some tests use REQUIRE from several threads. -->
+      <PreprocessorDefinitions>CATCH_CONFIG_THREAD_SAFE_ASSERTIONS;%(PreprocessorDefinitions)</PreprocessorDefinitions>
       <!-- Same warning set as xtd_enable_warnings() in cmake\XtdCompilerSettings.cmake. -->
       <WarningLevel>Level4</WarningLevel>
       <TreatWarningAsError>true</TreatWarningAsError>

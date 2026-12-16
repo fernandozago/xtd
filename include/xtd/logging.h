@@ -67,7 +67,6 @@
 #include <string_view>
 #include <thread>
 #include <tuple>
-#include <typeinfo>
 #include <utility>
 #include <vector>
 

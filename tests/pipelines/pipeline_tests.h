@@ -1782,7 +1782,12 @@ namespace xtd_pipeline_tests
         const std::size_t allowedGrowthKb = std::max<std::size_t>(8192, rssBeforeKb / 5);
 
         INFO("rssBeforeKb=" << rssBeforeKb << ", rssAfterKb=" << rssAfterKb << ", allowedGrowthKb=" << allowedGrowthKb);
+#ifdef XTD_SANITIZER_ENABLED
+        // Sanitizers keep freed memory on purpose, so the growth says nothing about the pipeline.
+        SUCCEED("memory growth is not checked in sanitizer builds");
+#else
         CHECK(rssAfterKb <= rssBeforeKb + allowedGrowthKb);
+#endif
     }
 
     TEST_CASE_METHOD(PipelineTests, "pipeline: Feeds it self for 8GB of data", "[pipeline]")

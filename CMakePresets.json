@@ -109,6 +109,32 @@
       }
     },
     {
+      "name": "clang-tsan",
+      "displayName": "Linux - Clang - Thread sanitizer",
+      "inherits": "linux-base",
+      "binaryDir": "${sourceDir}/build/clang-tsan",
+      "cacheVariables": {
+        "CMAKE_CXX_COMPILER": "clang++",
+        "CMAKE_BUILD_TYPE": "Debug",
+        "XTD_SANITIZER": "thread",
+        "XTD_BUILD_SAMPLES": "OFF",
+        "XTD_BUILD_BENCHMARKS": "OFF"
+      }
+    },
+    {
+      "name": "clang-asan",
+      "displayName": "Linux - Clang - Address and undefined behavior sanitizers",
+      "inherits": "linux-base",
+      "binaryDir": "${sourceDir}/build/clang-asan",
+      "cacheVariables": {
+        "CMAKE_CXX_COMPILER": "clang++",
+        "CMAKE_BUILD_TYPE": "Debug",
+        "XTD_SANITIZER": "address,undefined",
+        "XTD_BUILD_SAMPLES": "OFF",
+        "XTD_BUILD_BENCHMARKS": "OFF"
+      }
+    },
+    {
       "name": "msvc-debug",
       "displayName": "Windows x64 - MSVC - Debug",
       "inherits": "windows-base",
@@ -145,6 +171,8 @@
     { "name": "msvc-benchmarks", "configurePreset": "msvc-release", "jobs": 8, "targets": [ "run_benchmarks" ] },
     { "name": "gcc-coverage", "configurePreset": "gcc-coverage", "jobs": 8, "targets": [ "coverage" ] },
     { "name": "clang-coverage", "configurePreset": "clang-coverage", "jobs": 8, "targets": [ "coverage" ] },
+    { "name": "clang-tsan", "configurePreset": "clang-tsan", "jobs": 8 },
+    { "name": "clang-asan", "configurePreset": "clang-asan", "jobs": 8 },
     { "name": "msvc-debug", "configurePreset": "msvc-debug", "jobs": 8 },
     { "name": "msvc-release", "configurePreset": "msvc-release", "jobs": 8 }
   ],
@@ -162,6 +190,8 @@
     { "name": "clang-release", "inherits": "test-base", "configurePreset": "clang-release" },
     { "name": "gcc-coverage", "inherits": "test-base", "configurePreset": "gcc-coverage" },
     { "name": "clang-coverage", "inherits": "test-base", "configurePreset": "clang-coverage" },
+    { "name": "clang-tsan", "inherits": "test-base", "configurePreset": "clang-tsan" },
+    { "name": "clang-asan", "inherits": "test-base", "configurePreset": "clang-asan" },
     { "name": "msvc-debug", "inherits": "test-base", "configurePreset": "msvc-debug" },
     { "name": "msvc-release", "inherits": "test-base", "configurePreset": "msvc-release" }
   ],
@@ -252,6 +282,22 @@
       "steps": [
         { "type": "configure", "name": "clang-coverage" },
         { "type": "build", "name": "clang-coverage" }
+      ]
+    },
+    {
+      "name": "clang-tsan-run",
+      "steps": [
+        { "type": "configure", "name": "clang-tsan" },
+        { "type": "build", "name": "clang-tsan" },
+        { "type": "test", "name": "clang-tsan" }
+      ]
+    },
+    {
+      "name": "clang-asan-run",
+      "steps": [
+        { "type": "configure", "name": "clang-asan" },
+        { "type": "build", "name": "clang-asan" },
+        { "type": "test", "name": "clang-asan" }
       ]
     },
     {

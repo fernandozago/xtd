@@ -38,6 +38,7 @@ VS**, which puts CMake, Ninja and the 64-bit `cl.exe` on the PATH.
 | **Build and run every test** | `gcc-tests-run` | `clang-tests-run` | `msvc-tests-run` |
 | **Build and run every benchmark** | `gcc-benchmarks-run` | `clang-benchmarks-run` | `msvc-benchmarks-run` |
 | **Tests and coverage report** | `gcc-coverage-run` | `clang-coverage-run` | |
+| **Tests with sanitizers** | | `clang-tsan-run`, `clang-asan-run` | |
 
 Each name is a CMake workflow, for example:
 
@@ -51,6 +52,7 @@ The programs and intermediate files go to:
 |---|---|---|
 | `gcc-*`, `clang-*`, `msvc-*` | `build/<gcc\|clang\|msvc>/bin/<Debug\|Release>/` | `build/<gcc\|clang\|msvc>/obj/<Debug\|Release>/` |
 | `gcc-coverage-run`, `clang-coverage-run` | `build/<gcc\|clang>-coverage/` | The same folder |
+| `clang-tsan-run`, `clang-asan-run` | `build/clang-<tsan\|asan>/bin/` | `build/clang-<tsan\|asan>/` |
 | `xtd.slnx` | `build\VisualStudio\bin\<Debug\|Release>\` | `build\VisualStudio\obj\` |
 
 To change an option or use a specific compiler version, configure and build yourself instead
@@ -62,7 +64,7 @@ cmake --build --preset gcc-release
 ```
 
 Auto-completion in editors that use clangd, such as VS Code, needs no setup: every CMake
-build (except the coverage ones) updates `build/compile_commands.json`, and clangd finds it
+build (except the coverage and sanitizer ones) updates `build/compile_commands.json`, and clangd finds it
 there. It follows the last compiler and configuration you built. If the editor doesn't notice a change, restart
 clangd (in VS Code: Ctrl+Shift+P > **clangd: Restart language server**).
 
@@ -108,6 +110,22 @@ The `*-coverage-run` workflows build and run the tests, then write the report to
 
 The Clang report shows a much lower branch percentage than GCC's, because the two compilers
 count branches differently: compare reports from the same compiler only.
+
+### Sanitizers (Linux, Clang)
+
+The compiler adds checks to the program, and every test runs with them:
+
+| Workflow | Finds |
+|---|---|
+| `clang-tsan-run` | Data races and possible deadlocks (ThreadSanitizer) |
+| `clang-asan-run` | Use of freed memory, buffer overflows, leaks (AddressSanitizer) and undefined behavior (UndefinedBehaviorSanitizer) |
+
+They are separate because the two kinds of check can't be combined in one program. They only
+check the code that the tests run. To run one suite, call the program directly:
+
+```bash
+build/clang-tsan/bin/tests --lib=channels
+```
 
 ## Benchmarks
 
@@ -183,6 +201,7 @@ cl /std:c++latest /EHsc /utf-8 /Zc:preprocessor /Zc:__cplusplus /permissive- /I<
 | `XTD_BUILD_BENCHMARKS` | ON | Build the benchmarks |
 | `XTD_WARNINGS_AS_ERRORS` | ON | `-Werror` or `/WX` in the tests |
 | `XTD_ENABLE_COVERAGE` | OFF | Instrument the tests (GCC/Clang) |
+| `XTD_SANITIZER` | empty | `thread` or `address,undefined`: run the tests with those checks (GCC/Clang) |
 | `XTD_OTEL_TRANSPORT` | AUTO | `AUTO`, `CURL` or `NATIVE`; AUTO uses libcurl when found |
 | `XTD_OTEL_DEBUG_TRANSPORT` | OFF | Print OpenTelemetry requests and responses |
 | `XTD_INSTALL` | ON | Generate install rules |

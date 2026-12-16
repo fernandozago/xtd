@@ -71,11 +71,29 @@ function(xtd_enable_coverage target)
     endif()
 endfunction()
 
+# Runtime checks: data races (thread), or memory errors and undefined behavior
+# (address,undefined). The two can't be combined in one program.
+function(xtd_enable_sanitizer target)
+    if(NOT XTD_SANITIZER)
+        return()
+    endif()
+
+    if(NOT CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang" OR MSVC)
+        message(FATAL_ERROR "XTD_SANITIZER requires GCC or Clang.")
+    endif()
+
+    # -O1 keeps the tests reasonably fast; undefined behavior stops the program instead of only printing.
+    target_compile_options(${target} PRIVATE
+        -fsanitize=${XTD_SANITIZER} -fno-sanitize-recover=all -fno-omit-frame-pointer -O1 -g)
+    target_link_options(${target} PRIVATE -fsanitize=${XTD_SANITIZER})
+    target_compile_definitions(${target} PRIVATE XTD_SANITIZER_ENABLED)
+endfunction()
+
 # Keeps a copy of the latest build's compile_commands.json in build/, where clangd finds it by
-# itself: editors follow the last compiler used. Coverage builds are left out because they
-# don't include the samples and benchmarks.
+# itself: editors follow the last compiler used. Coverage and sanitizer builds are left out
+# because they don't include the samples and benchmarks.
 function(xtd_share_compile_commands)
-    if(XTD_ENABLE_COVERAGE OR NOT CMAKE_GENERATOR MATCHES "Makefiles|Ninja")
+    if(XTD_ENABLE_COVERAGE OR XTD_SANITIZER OR NOT CMAKE_GENERATOR MATCHES "Makefiles|Ninja")
         return()
     endif()
 
@@ -100,6 +118,8 @@ endfunction()
 # Common settings for every executable produced by this repository.
 function(xtd_configure_executable target)
     target_link_libraries(${target} PRIVATE xtd::xtd)
+
+    xtd_enable_sanitizer(${target})
 
     if(TARGET compile_commands)
         add_dependencies(${target} compile_commands)
@@ -165,6 +185,9 @@ function(xtd_print_configuration_summary)
     message(STATUS "  Benchmarks .......... ${XTD_BUILD_BENCHMARKS}")
     message(STATUS "  Warnings as errors .. ${XTD_WARNINGS_AS_ERRORS}")
     message(STATUS "  Coverage ............ ${XTD_ENABLE_COVERAGE}")
+    if(XTD_SANITIZER)
+        message(STATUS "  Sanitizer ........... ${XTD_SANITIZER}")
+    endif()
     message(STATUS "  OTEL transport ...... ${XTD_OTEL_TRANSPORT_RESOLVED}")
     message(STATUS "")
 endfunction()

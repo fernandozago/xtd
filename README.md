@@ -171,6 +171,17 @@ cmake --workflow clang-coverage-run
 Open `build/gcc-coverage/coverage/html/index.html` or
 `build/clang-coverage/coverage/html/index.html` in a browser.
 
+#### Find hidden bugs with sanitizers
+
+```bash
+# Linux
+cmake --workflow clang-tsan-run    # data races between threads
+cmake --workflow clang-asan-run    # memory errors and undefined behavior
+```
+
+These run every test with extra checks added by the compiler. If they find a problem, the test
+fails and the output shows the lines involved.
+
 #### Run a program
 
 Build everything first, then go to the folder of that build:
@@ -359,13 +370,14 @@ build/gcc/bin/Release/tests --lib=channels,pipelines
 
 Available suites: `channels`, `concurrent_cache`, `logging`, `pipelines`. The exit code is non-zero when a test fails.
 
-The [GitHub Actions workflow](.github/workflows/tests-and-coverage.yml) runs on pushes and pull requests to `main`, or manually. It has one job per compiler, and each one builds everything, then runs every test and benchmark in Release:
+The [GitHub Actions workflow](.github/workflows/tests-and-coverage.yml) runs on pushes and pull requests to `main`, or manually. It has one job per compiler, which builds everything, then runs every test and benchmark in Release. Another job runs the tests with sanitizers:
 
 | Job | Runs on | Commands |
 |---|---|---|
 | **Build msvc** | Windows Server 2025 | `msvc-release`, `msvc-tests-run`, `msvc-benchmarks-run` |
 | **Build clang** | Ubuntu 26.04 | `clang-release`, `clang-tests-run`, `clang-benchmarks-run` |
 | **Build gcc** | Ubuntu 26.04 | `gcc-release`, `gcc-tests-run`, `gcc-benchmarks-run`, `gcc-coverage-run` |
+| **Sanitizers (clang)** | Ubuntu 26.04 | `clang-tsan-run`, `clang-asan-run` |
 
 CI then publishes the test results of the three compilers in one report and, on `main`, deploys the GCC coverage report to GitHub Pages. The benchmark results are only printed in the log of each job. The repository's Pages source must be set to GitHub Actions.
 
@@ -440,7 +452,7 @@ Suggested next step: separate latency, throughput, contention, and allocation be
 
 ### Quality
 
-Suggested next step: run the existing tests under sanitizers before expanding the compiler matrix.
+Suggested next step: add deterministic concurrency stress tests, and run them under the sanitizers too.
 
 * [x] Channel unit tests.
 * [x] Pipeline unit tests.
@@ -448,9 +460,9 @@ Suggested next step: run the existing tests under sanitizers before expanding th
 * [ ] Increase unit-test coverage for edge cases and failure paths.
 * [ ] Add deterministic concurrency stress tests.
 * [ ] Add fuzz testing for segmented parsing and position validation.
-* [ ] Add Thread Sanitizer CI.
-* [ ] Add Address Sanitizer CI.
-* [ ] Add Undefined Behavior Sanitizer CI.
+* [x] Add Thread Sanitizer CI.
+* [x] Add Address Sanitizer CI.
+* [x] Add Undefined Behavior Sanitizer CI.
 * [ ] Add static analysis.
 * [x] Add coverage reports.
 * [ ] Add continuous benchmarking.
