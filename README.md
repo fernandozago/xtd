@@ -326,11 +326,17 @@ Benchmark results are machine- and configuration-dependent. Review the machine s
 
 Channel, pipeline, concurrent cache, and logging tests are available under [`tests`](tests).
 
-Build, then run the program:
+Build and run every test on Linux:
 
 ```bash
-build/gcc/bin/Release/tests                             # every suite
-build/gcc/bin/Release/tests --lib=channels,pipelines    # selected suites
+cmake --workflow gcc-tests-run
+```
+
+To run only some suites, build and call the program directly:
+
+```bash
+cmake --workflow gcc-release && build/gcc/bin/Release/tests --lib=channels
+build/gcc/bin/Release/tests --lib=channels,pipelines
 ```
 
 Available suites: `channels`, `concurrent_cache`, `logging`, `pipelines`. The exit code is non-zero when a test fails.
@@ -338,7 +344,7 @@ Available suites: `channels`, `concurrent_cache`, `logging`, `pipelines`. The ex
 Generate an HTML coverage report on Linux with GCC (needs lcov):
 
 ```bash
-cmake --workflow gcc-coverage
+cmake --workflow gcc-coverage-run
 ```
 
 This builds and runs the tests, then writes the report. Open `build/gcc-coverage/coverage/html/index.html` in a browser.

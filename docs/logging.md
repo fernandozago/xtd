@@ -361,13 +361,13 @@ protected:
 For example:
 
 ```text
-[2026-11-30T19:15:05.009123-03:00] INFO. <src/server.h:80> Server is listening on port: 8080
+[2026-11-30T19:15:05.009123-03:00] INFO. <samples/chat/server.h:80> Server is listening on port: 8080
 ```
 
 A message with an exception adds a second line:
 
 ```text
-[2026-11-30T19:15:05.009123-03:00] ERROR <src/server.h:99> poll failed
+[2026-11-30T19:15:05.009123-03:00] ERROR <samples/chat/server.h:99> poll failed
 	-> [Exception] St12system_error: poll error text
 ```
 

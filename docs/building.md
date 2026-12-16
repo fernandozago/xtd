@@ -55,7 +55,8 @@ build/gcc/bin/Release/tests          # run any program
 build/gcc/bin/Release/chat 9090
 ```
 
-Names: `gcc-debug`, `gcc-release`, `clang-debug`, `clang-release`, `gcc-coverage`.
+Names: `gcc-debug`, `gcc-release`, `clang-debug`, `clang-release`. Two more build and run in one go:
+`gcc-tests-run` (every test) and `gcc-coverage-run` (tests and coverage report).
 
 Both platforms use the same folder structure:
 
@@ -76,18 +77,24 @@ cmake --build --preset gcc-release
 
 ## Tests
 
-Run the `tests` program. It accepts `--lib` and any Catch2 option:
+```bash
+cmake --workflow gcc-tests-run
+```
+
+This builds and runs every test in Release, using the same build folder as `gcc-release`.
+It also checks that the Visual Studio projects are up to date, and writes JUnit reports to
+`build/gcc/test-results/`.
+
+To choose what runs, build and call the `tests` program directly. It accepts `--lib` and any Catch2 option:
 
 ```bash
-build/gcc/bin/Release/tests
+build/gcc/bin/Release/tests --lib=channels
 build/gcc/bin/Release/tests --lib=channels,pipelines
 build/gcc/bin/Release/tests --lib=pipelines --durations yes
 ```
 
-The suites are `channels`, `concurrent_cache`, `logging` and `pipelines`.
-
-`ctest --preset gcc-release` runs the same suites, checks that the Visual Studio projects are
-up to date, and writes JUnit reports to `build/gcc/test-results/`.
+The suites are `channels`, `concurrent_cache`, `logging` and `pipelines`. Use either `--lib`
+or a Catch2 filter such as `"[pipeline]"`, not both.
 
 The OpenTelemetry sink test tries to reach the CI collector. Locally the
 connection fails in a controlled way and the test still passes.
@@ -95,7 +102,7 @@ connection fails in a controlled way and the test still passes.
 ### Coverage (Linux, GCC, lcov)
 
 ```bash
-cmake --workflow gcc-coverage
+cmake --workflow gcc-coverage-run
 ```
 
 This builds and runs the tests, then writes the report to

@@ -124,6 +124,7 @@
     { "name": "gcc-release", "configurePreset": "gcc-release", "jobs": 8 },
     { "name": "clang-debug", "configurePreset": "clang-debug", "jobs": 8 },
     { "name": "clang-release", "configurePreset": "clang-release", "jobs": 8 },
+    { "name": "gcc-tests", "configurePreset": "gcc-release", "jobs": 8, "targets": [ "tests" ] },
     { "name": "gcc-coverage", "configurePreset": "gcc-coverage", "jobs": 8, "targets": [ "coverage" ] },
     { "name": "msvc-debug", "configurePreset": "msvc-debug", "jobs": 8 },
     { "name": "msvc-release", "configurePreset": "msvc-release", "jobs": 8 }
@@ -175,7 +176,15 @@
       ]
     },
     {
-      "name": "gcc-coverage",
+      "name": "gcc-tests-run",
+      "steps": [
+        { "type": "configure", "name": "gcc-release" },
+        { "type": "build", "name": "gcc-tests" },
+        { "type": "test", "name": "gcc-release" }
+      ]
+    },
+    {
+      "name": "gcc-coverage-run",
       "steps": [
         { "type": "configure", "name": "gcc-coverage" },
         { "type": "build", "name": "gcc-coverage" }

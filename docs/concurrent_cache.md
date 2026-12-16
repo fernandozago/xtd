@@ -803,6 +803,6 @@ int main()
 ## See also
 
 - [`tests/concurrent_cache.cpp`](../tests/concurrent_cache.cpp)
-- [`tests/caches/concurrent_cache.h`](../tests/caches/concurrent_cache.h)
-- [`tests/caches/concurrent_cache_expirations.h`](../tests/caches/concurrent_cache_expirations.h)
+- [`tests/concurrent_cache/concurrent_cache.h`](../tests/concurrent_cache/concurrent_cache.h)
+- [`tests/concurrent_cache/concurrent_cache_expirations.h`](../tests/concurrent_cache/concurrent_cache_expirations.h)
 - [`include/xtd/concurrent_cache.h`](../include/xtd/concurrent_cache.h)

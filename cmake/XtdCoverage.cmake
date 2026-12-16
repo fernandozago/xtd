@@ -1,7 +1,7 @@
 # -----------------------------------------------------------------------------
 # `coverage` target (GCC + lcov/genhtml)
 #
-#   cmake --workflow gcc-coverage
+#   cmake --workflow gcc-coverage-run
 #
 # Builds and runs the whole test suite, captures gcov data and writes an HTML report for
 # the library headers (include/xtd) to <build>/coverage/html/index.html.
