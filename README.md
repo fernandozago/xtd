@@ -1,5 +1,9 @@
 # xtd
 
+[![msvc](https://img.shields.io/github/check-runs/fernandozago/xtd/main?nameFilter=Build%20msvc&label=msvc)](https://github.com/fernandozago/xtd/actions/workflows/tests-and-coverage.yml?query=branch%3Amain)
+[![clang](https://img.shields.io/github/check-runs/fernandozago/xtd/main?nameFilter=Build%20clang&label=clang)](https://github.com/fernandozago/xtd/actions/workflows/tests-and-coverage.yml?query=branch%3Amain)
+[![gcc](https://img.shields.io/github/check-runs/fernandozago/xtd/main?nameFilter=Build%20gcc&label=gcc)](https://github.com/fernandozago/xtd/actions/workflows/tests-and-coverage.yml?query=branch%3Amain)
+
 A header-only C++23 concurrency library in the `xtd` namespace.
 
 `xtd` currently provides four complementary primitives:

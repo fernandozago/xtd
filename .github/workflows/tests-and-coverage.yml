@@ -15,6 +15,7 @@ permissions:
 env:
   CMAKE_BUILD_PARALLEL_LEVEL: 4
 
+# The README badges use the names "Build msvc", "Build clang" and "Build gcc".
 jobs:
   msvc:
     name: Build msvc
