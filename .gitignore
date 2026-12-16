@@ -1,4 +1,4 @@
-# Build trees (CMake: build/<compiler>/, Visual Studio: build/windows/)
+# Build trees (CMake: build/<compiler>/, Visual Studio: build/VisualStudio/)
 build/
 out/
 

@@ -4,11 +4,6 @@ xtd is header-only: to *use* it there is nothing to build (see
 [Using xtd in another project](#using-xtd-in-another-project)). This page covers
 building the tests, samples and benchmarks.
 
-| Platform | Open / build with | Output |
-|---|---|---|
-| Windows | `xtd.slnx` (Visual Studio) | `build\windows\` |
-| Linux | CMake presets + GNU Make | `build/<gcc\|clang>/` |
-
 ## Project layout
 
 ```text
@@ -32,62 +27,64 @@ Dependencies between headers: `channels.h`, `concurrent_cache.h` and
 `pipelines.h` need only the standard library. `logging.h` includes `channels.h`
 and `platform.h`, plus libcurl when `XTD_OTEL_TRANSPORT_CURL` is defined.
 
-## Windows (Visual Studio)
+## Commands
 
-Requirements: Visual Studio 2026 with the **Desktop development with C++**
-workload. Visual Studio 2022 17.14 or newer should also work; the projects use
-whichever toolset the installed version provides.
+Run them from the repository folder. On Windows, use the **x64 Native Tools Command Prompt for
+VS**, which puts CMake, Ninja and the 64-bit `cl.exe` on the PATH.
 
-1. Open `xtd.slnx`.
-2. Choose Debug or Release and build (Ctrl+Shift+B).
-3. Right-click `tests`, `benchmarks` or a sample > **Set as Startup Project** > F5.
+| | Linux, GCC | Linux, Clang | Windows, MSVC |
+|---|---|---|---|
+| **Build everything** | `gcc-release`, `gcc-debug` | `clang-release`, `clang-debug` | `msvc-release`, `msvc-debug` |
+| **Build and run every test** | `gcc-tests-run` | `clang-tests-run` | `msvc-tests-run` |
+| **Tests and coverage report** | `gcc-coverage-run` | `clang-coverage-run` | |
 
-Programs go to `build\windows\bin\<Debug|Release>\`.
-
-## Linux (GCC or Clang)
-
-Requirements: CMake 3.25+, GNU Make and GCC 14+ or Clang 18+ (with libstdc++ 14+).
-libcurl is optional.
+Each name is a CMake workflow, for example:
 
 ```bash
-cmake --workflow gcc-release         # build everything
-build/gcc/bin/Release/tests          # run any program
-build/gcc/bin/Release/chat 9090
+cmake --workflow gcc-release
 ```
 
-Names: `gcc-debug`, `gcc-release`, `clang-debug`, `clang-release`. These build and run in one go:
-`gcc-tests-run` and `clang-tests-run` (every test), `gcc-coverage-run` and
-`clang-coverage-run` (tests and coverage report).
+The programs and intermediate files go to:
 
-Both platforms use the same folder structure:
-
-| | Windows | Linux |
+| Built with | Programs | Intermediate files |
 |---|---|---|
-| Programs | `build\windows\bin\<Debug\|Release>\` | `build/<gcc\|clang>/bin/<Debug\|Release>/` |
-| Intermediate files | `build\windows\obj\` | `build/<gcc\|clang>/obj/<Debug\|Release>/` |
+| `gcc-*`, `clang-*`, `msvc-*` | `build/<gcc\|clang\|msvc>/bin/<Debug\|Release>/` | `build/<gcc\|clang\|msvc>/obj/<Debug\|Release>/` |
+| `gcc-coverage-run`, `clang-coverage-run` | `build/<gcc\|clang>-coverage/` | The same folder |
+| `xtd.slnx` | `build\VisualStudio\bin\<Debug\|Release>\` | `build\VisualStudio\obj\` |
 
-The coverage presets keep everything in `build/<gcc|clang>-coverage/`.
-
-A workflow runs two CMake steps: configure and build. To change an option or use a specific
-compiler version, run them yourself. Changing the compiler needs a fresh build folder:
+To change an option or use a specific compiler version, configure and build yourself instead
+of using a workflow. Changing the compiler needs a fresh build folder:
 
 ```bash
 cmake --preset gcc-release -DCMAKE_CXX_COMPILER=g++-14
 cmake --build --preset gcc-release
 ```
 
+The `msvc-*` presets also write the `compile_commands.json` used by clangd; `.clangd` points to
+the one from `msvc-debug`.
+
+## Visual Studio
+
+1. Open `xtd.slnx`.
+2. Choose Debug or Release and build (Ctrl+Shift+B).
+3. Right-click `tests`, `benchmarks` or a sample > **Set as Startup Project** > F5.
+
+## Requirements
+
+* **Windows:** Visual Studio 2026 with the **Desktop development with C++** workload. Visual
+  Studio 2022 17.14 or newer should also work; the projects use whichever toolset the
+  installed version provides.
+* **Linux:** CMake 3.25+, GNU Make and GCC 14+ or Clang 18+ (with libstdc++ 14+). libcurl is
+  optional. The coverage reports need `lcov`, and the Clang one also needs `llvm`.
+
 ## Tests
 
-```bash
-cmake --workflow gcc-tests-run      # or clang-tests-run
-```
+The `*-tests-run` workflows build and run every test in Release, using the same build folder
+as the `*-release` ones. They also check that the Visual Studio projects are up to date, and
+write JUnit reports to `build/<gcc|clang|msvc>/test-results/`.
 
-This builds and runs every test in Release, using the same build folder as `gcc-release`
-(or `clang-release`).
-It also checks that the Visual Studio projects are up to date, and writes JUnit reports to
-`build/<gcc|clang>/test-results/`.
-
-To choose what runs, build and call the `tests` program directly. It accepts `--lib` and any Catch2 option:
+To choose what runs, build and call the `tests` program directly. It accepts `--lib` and any
+Catch2 option:
 
 ```bash
 build/gcc/bin/Release/tests --lib=channels
@@ -103,16 +100,11 @@ connection fails in a controlled way and the test still passes.
 
 ### Coverage (Linux, lcov)
 
-```bash
-cmake --workflow gcc-coverage-run    # or clang-coverage-run
-```
-
-This builds and runs the tests, then writes the report to
+The `*-coverage-run` workflows build and run the tests, then write the report to
 `build/<gcc|clang>-coverage/coverage/html/index.html`.
 
-The Clang report also needs the `llvm` package. Its branch percentage is much lower than
-GCC's because the two compilers count branches differently: compare reports from the same
-compiler only.
+The Clang report shows a much lower branch percentage than GCC's, because the two compilers
+count branches differently: compare reports from the same compiler only.
 
 ## Benchmarks
 
@@ -194,19 +186,6 @@ subdirectory of another project.
 
 The Visual Studio solution always uses the native OpenTelemetry transport (http
 only). For https on Windows, use CMake with libcurl from vcpkg.
-
-## CMake on Windows
-
-Not needed for development, but supported for consumers and for clangd. Open the
-**x64 Native Tools Command Prompt for VS**, which puts CMake, Ninja and the 64-bit
-`cl.exe` on the PATH. Configuring also writes the `compile_commands.json` clangd uses:
-
-```bat
-cmake --workflow msvc-debug
-build\msvc\bin\Debug\tests.exe
-```
-
-`cmake --workflow msvc-tests-run` builds and runs every test in Release.
 
 ## Troubleshooting
 

@@ -10,7 +10,7 @@ Build the `chat` project (see [docs/building.md](../../docs/building.md)) and ru
 # Uses the default port (9090)
 build/gcc/bin/Release/chat
 
-# Uses port 8080 (Windows: build\windows\bin\Release\chat.exe 8080)
+# Uses port 8080 (Windows: build\VisualStudio\bin\Release\chat.exe 8080)
 build/gcc/bin/Release/chat 8080
 ```
 

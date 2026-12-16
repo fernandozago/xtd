@@ -97,9 +97,8 @@ xtd is **header-only**: there is no library to compile. What you build here are 
 programs that use it (tests, samples and benchmarks).
 
 * [Dependencies](#dependencies)
-* [On Linux, with CMake](#on-linux-with-cmake)
-* [On Windows, with Visual Studio](#on-windows-with-visual-studio)
-* [On Windows, with CMake](#on-windows-with-cmake)
+* [Commands](#commands): build, test, coverage and run
+* [With Visual Studio](#with-visual-studio)
 * [Use xtd in your own project](#use-xtd-in-your-own-project)
 
 ### Dependencies
@@ -114,33 +113,63 @@ programs that use it (tests, samples and benchmarks).
 Without libcurl, the OpenTelemetry sink uses plain sockets (`http` only). Catch2 (tests) and
 nanobench (benchmarks) are already in [`third_party`](third_party).
 
-### On Linux, with CMake
+### Commands
 
-Run the commands from the repository folder.
+Run them from the repository folder. On Windows, use the **x64 Native Tools Command Prompt for
+VS** (in the Start menu), or [Visual Studio](#with-visual-studio) instead of CMake.
 
-#### 1. Build
+#### Build everything
 
-Pick the compiler and Debug or Release:
+Tests, benchmarks and all the samples:
 
 ```bash
+# Linux
 cmake --workflow gcc-release
 cmake --workflow gcc-debug
 cmake --workflow clang-release
 cmake --workflow clang-debug
+
+# Windows
+cmake --workflow msvc-release
+cmake --workflow msvc-debug
 ```
 
-Each command builds everything: tests, benchmarks and all the samples. Run it again after
-changing the code; it recompiles only what changed.
+Run the command again after changing the code; it recompiles only what changed.
 
-It compiles 8 files at a time. To use another number, put it in front of the command:
-`CMAKE_BUILD_PARALLEL_LEVEL=2 cmake --workflow gcc-release`.
+#### Build and run every test
 
-If an older CMake rejects the command, write `cmake --workflow --preset gcc-release`.
+```bash
+# Linux
+cmake --workflow gcc-tests-run
+cmake --workflow clang-tests-run
 
-#### 2. Run
+# Windows
+cmake --workflow msvc-tests-run
+```
 
-The programs are in `build/<gcc|clang>/bin/<Debug|Release>/`.
-Go to that folder and run the one you want:
+#### Build, run the tests and create the coverage report
+
+```bash
+# Linux
+cmake --workflow gcc-coverage-run
+cmake --workflow clang-coverage-run
+```
+
+Open `build/gcc-coverage/coverage/html/index.html` or
+`build/clang-coverage/coverage/html/index.html` in a browser.
+
+#### Run a program
+
+Build everything first, then go to the folder of that build:
+
+| Built with | Programs |
+|---|---|
+| `gcc-release`, `gcc-debug` | `build/gcc/bin/Release`, `build/gcc/bin/Debug` |
+| `clang-release`, `clang-debug` | `build/clang/bin/Release`, `build/clang/bin/Debug` |
+| `msvc-release`, `msvc-debug` | `build\msvc\bin\Release`, `build\msvc\bin\Debug` |
+| `xtd.slnx` (Visual Studio) | `build\VisualStudio\bin\Release`, `build\VisualStudio\bin\Debug` |
+
+For example, on Linux (on Windows, type `tests.exe` instead of `./tests`, and so on):
 
 ```bash
 cd build/gcc/bin/Release
@@ -148,30 +177,26 @@ cd build/gcc/bin/Release
 
 | Program | Run | What it does |
 |---|---|---|
+| Tests | `./tests` | Every test; `./tests --lib=channels` runs one suite |
+| Benchmarks | `./benchmarks` | Every benchmark; `./benchmarks --lib=channels` runs one |
 | Channels sample | `./channels bounded` | Several producers and consumers; also accepts `unbounded` |
 | Pipelines sample | `./pipelines` | Streams bytes and parses lines |
 | Stdin sample | `./stdin` | Echoes what you type; an empty line exits |
 | Chat sample | `./chat 9090` | Chat server; connect with `nc localhost 9090`, press Enter to stop it |
-| Tests | `./tests` | Every test; `./tests --lib=channels` runs one suite |
-| Benchmarks | `./benchmarks` | Every benchmark; `./benchmarks --lib=channels` runs one |
 
-To debug a program, build `gcc-debug` and open it in the debugger, for example
-`gdb build/gcc/bin/Debug/tests`.
+#### Other
 
-#### Start over
+* **Show every workflow name:** `cmake --workflow --list-presets`
+* **Start over:** delete the `build` folder and build again.
+* **Compile more or fewer files at a time** (the default is 8):
+  `CMAKE_BUILD_PARALLEL_LEVEL=2 cmake --workflow gcc-release`
+* **An older CMake rejects the command:** write `cmake --workflow --preset gcc-release`.
 
-Everything generated is inside `build/`. If something looks broken, delete that folder and
-build again:
+### With Visual Studio
 
-```bash
-rm -rf build
-```
+The easiest way on Windows. No CMake commands are needed.
 
-### On Windows, with Visual Studio
-
-This is the easiest way on Windows. No CMake commands are needed.
-
-1. Clone the repository and open **`xtd.slnx`**.
+1. Open **`xtd.slnx`**.
 2. Choose **Debug** or **Release** in the toolbar.
 3. Build everything with **Build > Build Solution** (Ctrl+Shift+B).
 4. In Solution Explorer, right-click `tests`, `benchmarks` or a sample, choose
@@ -179,27 +204,6 @@ This is the easiest way on Windows. No CMake commands are needed.
 
 The `channels` sample needs an argument: right-click the project > **Properties > Debugging >
 Command Arguments**, and type `bounded`.
-
-Programs go to `build\windows\bin\Debug\` or `build\windows\bin\Release\`.
-You can also run them directly from there.
-
-### On Windows, with CMake
-
-You don't need this to work on xtd, but the same CMake build works on Windows.
-
-1. In the Start menu, open **x64 Native Tools Command Prompt for VS**. A normal terminal doesn't
-   find `cmake` or the compiler, and the "Developer" prompts target 32-bit by default.
-2. Go to the repository folder, for example `cd /d C:\dev\xtd`.
-3. Build everything, then run any program:
-
-```bat
-cmake --workflow msvc-release
-build\msvc\bin\Release\channels.exe bounded
-build\msvc\bin\Release\tests.exe
-```
-
-For a Debug build, use `msvc-debug`; its programs go to `build\msvc\bin\Debug\`.
-To build and run every test in one go, use `cmake --workflow msvc-tests-run`.
 
 ### Use xtd in your own project
 
@@ -331,28 +335,16 @@ Benchmark results are machine- and configuration-dependent. Review the machine s
 
 Channel, pipeline, concurrent cache, and logging tests are available under [`tests`](tests).
 
-Build and run every test on Linux:
+See [Commands](#commands) to run every test or create the coverage report. To run only some
+suites, build and call the program directly:
 
 ```bash
-cmake --workflow gcc-tests-run      # or clang-tests-run
-```
-
-To run only some suites, build and call the program directly:
-
-```bash
-cmake --workflow gcc-release && build/gcc/bin/Release/tests --lib=channels
+cmake --workflow gcc-release
+build/gcc/bin/Release/tests --lib=channels
 build/gcc/bin/Release/tests --lib=channels,pipelines
 ```
 
 Available suites: `channels`, `concurrent_cache`, `logging`, `pipelines`. The exit code is non-zero when a test fails.
-
-Generate an HTML coverage report on Linux (needs lcov):
-
-```bash
-cmake --workflow gcc-coverage-run    # or clang-coverage-run
-```
-
-This builds and runs the tests, then writes the report. Open `build/gcc-coverage/coverage/html/index.html` in a browser (`build/clang-coverage/...` for Clang).
 
 The [GitHub Actions workflow](.github/workflows/tests-and-coverage.yml) runs on pushes and pull requests to `main`, or manually. It has one job per compiler, and each one builds everything and runs every test in Release:
 
