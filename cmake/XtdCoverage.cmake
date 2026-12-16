@@ -1,11 +1,9 @@
 # -----------------------------------------------------------------------------
 # `coverage` target (GCC + lcov/genhtml)
 #
-#   cmake --preset linux-gcc-coverage
-#   cmake --build --preset linux-gcc-coverage
-#   cmake --build --preset linux-gcc-coverage --target coverage
+#   cmake --workflow --preset linux-gcc-coverage
 #
-# Runs the whole test suite, captures gcov data and writes an HTML report for
+# Builds and runs the whole test suite, captures gcov data and writes an HTML report for
 # the library headers (include/xtd) to <build>/coverage/html/index.html.
 # -----------------------------------------------------------------------------
 include_guard(GLOBAL)
@@ -89,4 +87,5 @@ function(xtd_add_coverage_target)
         VERBATIM
         COMMENT "Running tests and generating the coverage report"
     )
+    add_dependencies(coverage tests)
 endfunction()

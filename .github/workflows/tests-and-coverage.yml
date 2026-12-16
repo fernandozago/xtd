@@ -133,11 +133,8 @@ jobs:
       - name: Configure (coverage)
         run: cmake --preset linux-gcc-coverage -DXTD_OTEL_DEBUG_TRANSPORT=ON
 
-      - name: Build (coverage)
+      - name: Build, run tests and generate coverage
         run: cmake --build --preset linux-gcc-coverage --parallel 4
-
-      - name: Run tests and generate coverage
-        run: cmake --build --preset linux-gcc-coverage --target coverage
 
       - name: Verify test results
         if: always()

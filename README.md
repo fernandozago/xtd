@@ -112,18 +112,26 @@ nanobench (benchmarks) are already in [`third_party`](third_party).
 
 ### On Linux, with CMake
 
-Run every command from the repository folder.
+Run the commands from the repository folder.
 
-#### 1. Configure
+#### 1. Build
 
-CMake reads the project and creates the Makefiles. Do this once; you only repeat it
-to switch to another preset.
+The first time, create the build folder:
 
 ```bash
 cmake --preset linux-gcc-release
 ```
 
-A **preset** is a ready-made configuration, which picks the compiler and Debug or Release:
+Then build everything (tests, benchmarks and all the samples):
+
+```bash
+cmake --build --preset linux-gcc-release
+```
+
+After changing the code, run only the second command; it recompiles just what changed.
+
+These are the presets. Each one has its own build folder, so run the first command once for
+each preset you use:
 
 | Preset | Compiler | Use it to | Programs go to |
 |---|---|---|---|
@@ -131,70 +139,34 @@ A **preset** is a ready-made configuration, which picks the compiler and Debug o
 | `linux-gcc-release` | GCC | run at full speed | `build/linux-gcc/bin/Release/` |
 | `linux-clang-debug` | Clang | debug | `build/linux-clang/bin/Debug/` |
 | `linux-clang-release` | Clang | run at full speed | `build/linux-clang/bin/Release/` |
-| `linux-gcc-coverage` | GCC | measure test coverage | `build/linux-gcc-coverage/bin/` |
 
-#### 2. Build
+Files are compiled one at a time. To compile several at once, add `-j <jobs>` to the build
+command, for example `-j 8`.
 
-```bash
-cmake --build --preset linux-gcc-release
-```
+#### 2. Run
 
-After changing the code, run only this step again; it recompiles just what changed.
-To compile several files at once, add `-j <jobs>`, for example `-j 8`.
-
-To build a single program, add `--target` with its name: `tests`, `benchmarks`, `channels`,
-`chat`, `pipelines` or `stdin`.
+The programs are ordinary executables. Go to their folder and run the one you want:
 
 ```bash
-cmake --build --preset linux-gcc-release --target chat
+cd build/linux-gcc/bin/Release
 ```
 
-#### 3. Run
+| Program | Run | What it does |
+|---|---|---|
+| Channels sample | `./channels bounded` | Several producers and consumers; also accepts `unbounded` |
+| Pipelines sample | `./pipelines` | Streams bytes and parses lines |
+| Stdin sample | `./stdin` | Echoes what you type; an empty line exits |
+| Chat sample | `./chat 9090` | Chat server; connect with `nc localhost 9090`, press Enter to stop it |
+| Tests | `./tests` | Every test; `./tests --lib=channels` runs one suite |
+| Benchmarks | `./benchmarks` | Every benchmark; `./benchmarks --lib=channels` runs one |
 
-The programs are ordinary executables in the folder from the table above:
-
-```bash
-ls build/linux-gcc/bin/Release
-build/linux-gcc/bin/Release/channels bounded     # sample: producers and consumers
-build/linux-gcc/bin/Release/pipelines            # sample: streaming and parsing
-build/linux-gcc/bin/Release/stdin                # sample: type lines; an empty line exits
-build/linux-gcc/bin/Release/chat 9090            # sample: chat server; Enter stops it
-```
-
-To try the chat, leave it running and connect from a second terminal with `nc localhost 9090`.
-
-#### 4. Run the tests
-
-```bash
-ctest --preset linux-gcc-release                 # every test
-ctest --preset linux-gcc-release -R channels     # only the channels suite
-```
-
-It should end with `100% tests passed`.
-
-#### Debug build
-
-Use the `linux-gcc-debug` preset in the same commands:
-
-```bash
-cmake --preset linux-gcc-debug
-cmake --build --preset linux-gcc-debug
-gdb build/linux-gcc/bin/Debug/tests
-```
-
-#### Shortcuts
-
-These scripts configure, build and run in one step:
-
-```bash
-./scripts/run_tests.sh                           # tests, Debug
-./scripts/run_tests.sh --release --lib=channels  # one suite, Release
-./scripts/run_benchmarks.sh --lib=channels       # one benchmark, Release
-```
+To debug a program, use the `linux-gcc-debug` preset and open it in the debugger, for example
+`gdb build/linux-gcc/bin/Debug/tests`.
 
 #### Start over
 
-Everything generated is inside `build/`. If something looks broken, delete it and go back to step 1:
+Everything generated is inside `build/`. If something looks broken, delete that folder and
+start again from the first command:
 
 ```bash
 rm -rf build
@@ -227,18 +199,18 @@ Programs go to `build\windows\bin\Debug\` or `build\windows\bin\Release\`.
 
 ### On Windows, with CMake
 
-You don't need this to work on xtd, but the same CMake steps work on Windows.
+You don't need this to work on xtd, but the same CMake build works on Windows.
 
 1. In the Start menu, open **x64 Native Tools Command Prompt for VS**. A normal terminal doesn't
    find `cmake` or the compiler, and the "Developer" prompts target 32-bit by default.
 2. Go to the repository folder, for example `cd /d C:\dev\xtd`.
-3. Configure, build, test and run a sample:
+3. Create the build folder (first time only), build everything, then run any program:
 
 ```bat
 cmake --preset windows-msvc-release
 cmake --build --preset windows-msvc-release
-ctest --preset windows-msvc-release
 build\windows-msvc-release\bin\channels.exe bounded
+build\windows-msvc-release\bin\tests.exe
 ```
 
 For a Debug build, use `windows-msvc-debug` instead.
@@ -353,7 +325,7 @@ Recorded output: [benchmarks/results/linux/pipelines.md](benchmarks/results/linu
 Existing pipeline and memory-pool reports may include historical results for
 allocator choices that have since been removed. Re-run the benchmarks to update them.
 Results are stored per platform in `benchmarks/results/linux/` and `benchmarks/results/windows/`.
-The `run_benchmarks` scripts build the single `benchmarks` executable in Release and run the selected benchmarks, writing the results there. They never commit or push; review and commit the results yourself:
+The `run_benchmarks` scripts build the single `benchmarks` executable in Release and run the selected benchmarks, writing the results there. Running the `benchmarks` program directly only prints to the screen. They never commit or push; review and commit the results yourself:
 
 ```bash
 ./scripts/run_benchmarks.sh                             # Linux: every benchmark
@@ -387,15 +359,15 @@ On Windows, use `.\scripts\run_tests.ps1` with the same options.
 Available suites: `channels`, `concurrent_cache`, `logging`, `pipelines`. The scripts exit with a non-zero code when a test fails.
 JUnit reports are written to `build/linux-gcc/test-results/` or `build\windows\test-results\`.
 
-To run the tests with CMake commands instead, see [Run the tests](#4-run-the-tests).
+The scripts build first. If you already built, run the `tests` program directly (see [Run](#2-run)).
 
 Generate an HTML coverage report on Linux with GCC (needs lcov):
 
 ```bash
-cmake --preset linux-gcc-coverage
-cmake --build --preset linux-gcc-coverage
-cmake --build --preset linux-gcc-coverage --target coverage
+cmake --workflow --preset linux-gcc-coverage
 ```
+
+This single command configures, builds, runs the tests and writes the report.
 
 Open `build/linux-gcc-coverage/coverage/html/index.html` in a browser.
 

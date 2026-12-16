@@ -61,9 +61,9 @@ Requirements: CMake 3.25+, GNU Make and GCC 14+ or Clang 18+ (with libstdc++ 14+
 libcurl is optional.
 
 ```bash
-cmake --preset linux-gcc-release
-cmake --build --preset linux-gcc-release
-ctest --preset linux-gcc-release
+cmake --preset linux-gcc-release            # first time only: create the build folder
+cmake --build --preset linux-gcc-release    # build everything
+build/linux-gcc/bin/Release/tests           # run any program
 build/linux-gcc/bin/Release/chat 9090
 ```
 
@@ -80,8 +80,13 @@ Both platforms use the same output folders:
 
 The coverage preset keeps everything in `build/linux-gcc-coverage/`.
 
-To use a specific compiler version, override it in a fresh build folder:
-`cmake --preset linux-gcc-release -DCMAKE_CXX_COMPILER=g++-14`.
+To change an option or use a specific compiler version, pass it when creating the build
+folder. Changing the compiler needs a fresh folder:
+
+```bash
+cmake --preset linux-gcc-release -DCMAKE_CXX_COMPILER=g++-14
+cmake --build --preset linux-gcc-release
+```
 
 ## Tests
 
@@ -104,10 +109,10 @@ connection fails in a controlled way and the test still passes.
 ### Coverage (Linux, GCC, lcov)
 
 ```bash
-cmake --preset linux-gcc-coverage
-cmake --build --preset linux-gcc-coverage
-cmake --build --preset linux-gcc-coverage --target coverage
+cmake --workflow --preset linux-gcc-coverage
 ```
+
+This single command configures, builds, runs the tests and writes the report.
 
 The report is written to `build/linux-gcc-coverage/coverage/html/index.html`.
 
@@ -200,7 +205,7 @@ Not needed for development, but supported for consumers and for clangd. Open the
 ```bat
 cmake --preset windows-msvc-debug
 cmake --build --preset windows-msvc-debug
-ctest --preset windows-msvc-debug
+build\windows-msvc-debug\bin\tests.exe
 ```
 
 ## Troubleshooting

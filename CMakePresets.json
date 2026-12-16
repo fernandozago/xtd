@@ -114,7 +114,7 @@
     { "name": "linux-gcc-release",    "configurePreset": "linux-gcc-release" },
     { "name": "linux-clang-debug",    "configurePreset": "linux-clang-debug" },
     { "name": "linux-clang-release",  "configurePreset": "linux-clang-release" },
-    { "name": "linux-gcc-coverage",   "configurePreset": "linux-gcc-coverage" },
+    { "name": "linux-gcc-coverage",   "configurePreset": "linux-gcc-coverage", "targets": [ "coverage" ] },
     { "name": "windows-msvc-debug",   "configurePreset": "windows-msvc-debug" },
     { "name": "windows-msvc-release", "configurePreset": "windows-msvc-release" }
   ],
@@ -133,5 +133,16 @@
     { "name": "linux-gcc-coverage",   "inherits": "test-base", "configurePreset": "linux-gcc-coverage" },
     { "name": "windows-msvc-debug",   "inherits": "test-base", "configurePreset": "windows-msvc-debug" },
     { "name": "windows-msvc-release", "inherits": "test-base", "configurePreset": "windows-msvc-release" }
+  ],
+
+  "workflowPresets": [
+    {
+      "name": "linux-gcc-coverage",
+      "displayName": "Linux - GCC - Coverage report",
+      "steps": [
+        { "type": "configure", "name": "linux-gcc-coverage" },
+        { "type": "build", "name": "linux-gcc-coverage" }
+      ]
+    }
   ]
 }
