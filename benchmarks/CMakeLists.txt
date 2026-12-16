@@ -1,38 +1,13 @@
 # -----------------------------------------------------------------------------
 # Benchmarks (nanobench): one executable, benchmarks.
-# Each benchmarks/<name>.cpp must expose int run_<name>_benchmark().
+# Each benchmarks/<name>.cpp exposes int run_<name>_benchmark(), listed in main.cpp.
 #
-# The run_benchmarks.sh / run_benchmarks.ps1 scripts at the repository root
-# build in Release and run selected benchmarks, writing separate result files.
-# They never commit or push.
+# scripts/run_benchmarks.sh and .ps1 build in Release and write one result file
+# per benchmark. They never commit or push.
 # -----------------------------------------------------------------------------
-
-include(XtdSourceHeaders)
-
 file(GLOB XTD_BENCHMARK_SOURCES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/*.cpp")
 
-set(benchmark_headers "")
-set(benchmark_declarations "")
-set(benchmark_entries "")
-foreach(source IN LISTS XTD_BENCHMARK_SOURCES)
-    get_filename_component(name "${source}" NAME_WE)
-    if(NOT name MATCHES "^[a-zA-Z_][a-zA-Z0-9_]*$")
-        message(FATAL_ERROR "Benchmark filename '${name}' is not a valid C++ identifier")
-    endif()
-    string(APPEND benchmark_declarations "int run_${name}_benchmark();\n")
-    string(APPEND benchmark_entries "    {\"${name}\", run_${name}_benchmark},\n")
-    xtd_collect_local_headers(bench_headers "${source}")
-    list(APPEND benchmark_headers ${bench_headers})
-endforeach()
-list(REMOVE_DUPLICATES benchmark_headers)
-
-# Keep the executable's suite list in sync with the source files.
-file(CONFIGURE OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/benchmark_suites.h"
-    CONTENT "${benchmark_declarations}\nnamespace {\nconstexpr benchmark_suite suites[] = {\n${benchmark_entries}};\n}\n")
-
-set(benchmark_main "${CMAKE_CURRENT_SOURCE_DIR}/runner/main.cpp")
-add_executable(benchmarks ${XTD_BENCHMARK_SOURCES} ${benchmark_headers} "${benchmark_main}")
-source_group(TREE "${CMAKE_CURRENT_SOURCE_DIR}" FILES ${XTD_BENCHMARK_SOURCES} ${benchmark_headers} "${benchmark_main}")
-target_include_directories(benchmarks PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}" "${CMAKE_CURRENT_BINARY_DIR}")
+add_executable(benchmarks ${XTD_BENCHMARK_SOURCES})
+target_include_directories(benchmarks PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
+target_include_directories(benchmarks SYSTEM PRIVATE "${PROJECT_SOURCE_DIR}/third_party/nanobench")
 xtd_configure_executable(benchmarks)
-set_target_properties(benchmarks PROPERTIES FOLDER "")

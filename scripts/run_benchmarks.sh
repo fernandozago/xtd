@@ -3,15 +3,15 @@
 #  run_benchmarks.sh - build and run the xtd benchmarks (Linux)
 #
 #  Usage:
-#    ./run_benchmarks.sh                            run every benchmark
-#    ./run_benchmarks.sh --lib=channels             run one benchmark
-#    ./run_benchmarks.sh --lib=channels,pipelines   run several benchmarks
+#    ./scripts/run_benchmarks.sh                            run every benchmark
+#    ./scripts/run_benchmarks.sh --lib=channels             run one benchmark
+#    ./scripts/run_benchmarks.sh --lib=channels,pipelines   run several benchmarks
 #
 #  Options:
 #    --help       show this help
 #
 #  Steps:
-#    1. configures and builds the "linux-benchmark" preset (GCC, Release)
+#    1. configures and builds the "linux-gcc-release" preset
 #    2. runs the selected benchmarks, one at a time
 #    3. writes the results to benchmarks/results/linux/<name>.md
 #
@@ -19,8 +19,8 @@
 # =============================================================================
 set -Eeuo pipefail
 
-ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-PRESET="linux-benchmark"
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+PRESET="linux-gcc-release"
 RESULTS_DIR="benchmarks/results/linux"
 
 usage() {
@@ -56,7 +56,7 @@ run_all=0
 cd "${ROOT}"
 
 # --- Validate benchmark names --------------------------------------------------
-mapfile -t available < <(find benchmarks -maxdepth 1 -name '*.cpp' -printf '%f\n' | sed 's/\.cpp$//' | sort)
+mapfile -t available < <(find benchmarks -maxdepth 1 -name '*.cpp' ! -name main.cpp -printf '%f\n' | sed 's/\.cpp$//' | sort)
 
 for lib in "${libs[@]}"; do
     printf '%s\n' "${available[@]}" | grep -qx -- "${lib}" \
@@ -85,11 +85,10 @@ cmake --build --preset "${PRESET}" -j "${CMAKE_BUILD_PARALLEL_LEVEL:-$(nproc)}" 
 
 # --- Run --------------------------------------------------------------------------------
 # ...then run one benchmark at a time so they never compete for the CPU.
+mkdir -p "${RESULTS_DIR}"
 for name in "${selected[@]}"; do
     echo "Running benchmark ${name}"
-    cmake "-DEXECUTABLE=${ROOT}/build/linux-benchmark/bin/benchmarks" \
-        "-DBENCHMARK=${name}" "-DOUTPUT=${ROOT}/${RESULTS_DIR}/${name}.md" \
-        -P "${ROOT}/cmake/RunAndTee.cmake"
+    "build/linux-gcc/bin/Release/benchmarks" "--lib=${name}" 2>&1 | tee "${RESULTS_DIR}/${name}.md"
 done
 
 echo

@@ -4,16 +4,15 @@
 
 .DESCRIPTION
     Usage:
-      .\run_benchmarks.ps1                            run every benchmark
-      .\run_benchmarks.ps1 --lib=channels             run one benchmark
-      .\run_benchmarks.ps1 --lib=channels,pipelines   run several benchmarks
+      .\scripts\run_benchmarks.ps1                            run every benchmark
+      .\scripts\run_benchmarks.ps1 --lib=channels             run one benchmark
+      .\scripts\run_benchmarks.ps1 --lib=channels,pipelines   run several benchmarks
 
     PowerShell style works too:
-      .\run_benchmarks.ps1 -Lib channels,pipelines
+      .\scripts\run_benchmarks.ps1 -Lib channels,pipelines
 
     Steps:
-      1. configures and builds the "windows-benchmark" preset (MSVC, Release)
-         with the CMake bundled with Visual Studio 2026
+      1. builds benchmarks\benchmarks.vcxproj (Release)
       2. runs the selected benchmarks, one at a time
       3. writes the results to benchmarks\results\windows\<name>.md
 
@@ -27,8 +26,7 @@
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 
-$Preset     = 'windows-benchmark'
-$Root       = $PSScriptRoot
+$Root       = Split-Path $PSScriptRoot -Parent
 $ResultsDir = Join-Path $Root 'benchmarks\results\windows'
 $Usage      = 'Usage: run_benchmarks.ps1 [--lib=<name>[,<name>...]]'
 
@@ -41,9 +39,9 @@ function Show-Help {
     Write-Host 'run_benchmarks.ps1 - build and run the xtd benchmarks (Windows)'
     Write-Host ''
     Write-Host 'Usage:'
-    Write-Host '  .\run_benchmarks.ps1                            run every benchmark'
-    Write-Host '  .\run_benchmarks.ps1 --lib=channels             run one benchmark'
-    Write-Host '  .\run_benchmarks.ps1 --lib=channels,pipelines   run several benchmarks'
+    Write-Host '  .\scripts\run_benchmarks.ps1                            run every benchmark'
+    Write-Host '  .\scripts\run_benchmarks.ps1 --lib=channels             run one benchmark'
+    Write-Host '  .\scripts\run_benchmarks.ps1 --lib=channels,pipelines   run several benchmarks'
     Write-Host ''
     Write-Host 'Options:'
     Write-Host '  --help       show this help'
@@ -79,7 +77,7 @@ $runAll = $libs.Count -eq 0
 
 # --- Validate benchmark names ----------------------------------------------------------
 $available = @(Get-ChildItem -Path (Join-Path $Root 'benchmarks') -Filter '*.cpp' -File |
-    ForEach-Object { $_.BaseName } | Sort-Object)
+    ForEach-Object { $_.BaseName } | Where-Object { $_ -ne 'main' } | Sort-Object)
 
 foreach ($lib in $libs) {
     if ($available -notcontains $lib) {
@@ -87,63 +85,28 @@ foreach ($lib in $libs) {
     }
 }
 
-if ($runAll) {
-    $selected = $available
-    $selection = 'all'
-}
-else {
-    $selected = @($libs)
-    $selection = $libs -join ','
-}
+$selected = if ($runAll) { $available } else { @($libs) }
 
-# --- Locate the CMake bundled with Visual Studio 2026 ---------------------------------
-$vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\vswhere.exe'
-if (-not (Test-Path -LiteralPath $vswhere)) {
-    Stop-WithError 'vswhere.exe not found. Is Visual Studio 2026 installed?'
-}
-
-$vsPath = & $vswhere -version '[18.0,19.0)' -products '*' `
-    -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 `
-    -latest -property installationPath | Select-Object -First 1
-if (-not $vsPath) {
-    Stop-WithError 'Visual Studio 2026 with the C++ workload was not found.'
-}
-
-$cmake = Join-Path $vsPath 'Common7\IDE\CommonExtensions\Microsoft\CMake\CMake\bin\cmake.exe'
-if (-not (Test-Path -LiteralPath $cmake)) {
-    Stop-WithError ("The CMake bundled with Visual Studio was not found.`n" +
-        '        Enable "C++ CMake tools for Windows" in the Visual Studio Installer.')
-}
-
-Write-Host "Preset     : $Preset"
-Write-Host "Benchmarks : $selection"
-Write-Host "CMake      : $cmake"
+Write-Host "Benchmarks : $($selected -join ',')"
 Write-Host ''
 
-function Invoke-CMake([string[]] $Arguments) {
-    & $cmake @Arguments
-    if ($LASTEXITCODE -ne 0) {
-        Stop-WithError "cmake $($Arguments -join ' ') failed (exit code $LASTEXITCODE)."
-    }
-}
+# --- Build: compile in parallel first... ----------------------------------------------
+& (Join-Path $PSScriptRoot 'build.ps1') benchmarks --release
+if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
-Push-Location $Root
-try {
-    # --- Build: compile in parallel first... ----------------------------------------
-    Invoke-CMake @('--preset', $Preset)
+# --- Run: ...then one benchmark at a time, so they never compete for the CPU. ----------
+New-Item -ItemType Directory -Force $ResultsDir | Out-Null
+$executable = Join-Path $Root 'build\windows\bin\Release\benchmarks.exe'
 
-    Invoke-CMake @('--build', '--preset', $Preset, '--parallel', '--target', 'benchmarks')
-
-    # --- Run: ...then one benchmark at a time. ---------------------------------------
-    $executable = Join-Path $Root 'build\windows-benchmark\bin\Release\benchmarks.exe'
-    foreach ($name in $selected) {
-        Write-Host "Running benchmark $name"
-        $output = Join-Path $ResultsDir "$name.md"
-        Invoke-CMake @("-DEXECUTABLE=$executable", "-DBENCHMARK=$name", "-DOUTPUT=$output", '-P', (Join-Path $Root 'cmake\RunAndTee.cmake'))
-    }
-}
-finally {
-    Pop-Location
+foreach ($name in $selected) {
+    Write-Host ''
+    Write-Host "Running benchmark $name"
+    $output = Join-Path $ResultsDir "$name.md"
+    # cmd redirects the raw UTF-8 bytes; PowerShell 5.1 would re-encode the output.
+    & $env:ComSpec /d /s /c "`"`"$executable`" --lib=$name > `"$output`" 2>&1`""
+    $status = $LASTEXITCODE
+    Get-Content -LiteralPath $output -Encoding UTF8
+    if ($status -ne 0) { Stop-WithError "benchmark $name failed (exit code $status)." }
 }
 
 Write-Host ''

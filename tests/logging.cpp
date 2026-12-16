@@ -1,4 +1,4 @@
-#include "third_party/catch2/catch_amalgamated.hpp"
+#include <catch_amalgamated.hpp>
 
 #include <xtd/logging.h>
 #include <xtd/platform.h>

@@ -8,7 +8,7 @@
 /*
  Simple chat server
  
- Build and run (see README.txt for every platform):
+ Build and run (see docs/building.md):
   chat               # Uses default port 9090
   chat 8080          # Uses port 8080
 

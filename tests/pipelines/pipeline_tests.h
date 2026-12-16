@@ -2,7 +2,7 @@
 #define XTD_TESTS_PIPELINE_TESTS_H
 #include <xtd/pipelines.h>
 
-#include "../third_party/catch2/catch_amalgamated.hpp"
+#include <catch_amalgamated.hpp>
 
 #include <array>
 #include <cstddef>

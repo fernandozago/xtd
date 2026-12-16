@@ -1,0 +1,93 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Project DefaultTargets="Build" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <ItemGroup Label="ProjectConfigurations">
+    <ProjectConfiguration Include="Debug|x64">
+      <Configuration>Debug</Configuration>
+      <Platform>x64</Platform>
+    </ProjectConfiguration>
+    <ProjectConfiguration Include="Release|x64">
+      <Configuration>Release</Configuration>
+      <Platform>x64</Platform>
+    </ProjectConfiguration>
+  </ItemGroup>
+  <PropertyGroup Label="Globals">
+    <ProjectGuid>{5B0C6B52-6D0F-4B0E-9C57-0F3A52C1D002}</ProjectGuid>
+    <Keyword>Win32Proj</Keyword>
+    <RootNamespace>tests</RootNamespace>
+    <WindowsTargetPlatformVersion>10.0</WindowsTargetPlatformVersion>
+  </PropertyGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.Default.props" />
+  <PropertyGroup Label="Configuration">
+    <ConfigurationType>Application</ConfigurationType>
+    <PlatformToolset>$(DefaultPlatformToolset)</PlatformToolset>
+    <UseDebugLibraries Condition="'$(Configuration)'=='Debug'">true</UseDebugLibraries>
+    <UseDebugLibraries Condition="'$(Configuration)'=='Release'">false</UseDebugLibraries>
+  </PropertyGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.props" />
+  <ImportGroup Label="PropertySheets">
+    <Import Project="$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props" Condition="exists('$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props')" Label="LocalAppDataPlatform" />
+    <Import Project="..\msbuild\xtd.props" />
+    <Import Project="..\msbuild\output.props" />
+    <Import Project="..\msbuild\executable.props" />
+  </ImportGroup>
+  <PropertyGroup>
+    <ExternalIncludePath>$(XtdRoot)third_party\catch2;$(ExternalIncludePath)</ExternalIncludePath>
+  </PropertyGroup>
+  <ItemDefinitionGroup>
+    <ClCompile>
+      <!-- Same warning set as xtd_enable_warnings() in cmake\XtdCompilerSettings.cmake. -->
+      <WarningLevel>Level4</WarningLevel>
+      <TreatWarningAsError>true</TreatWarningAsError>
+      <ExternalWarningLevel>TurnOffAllWarnings</ExternalWarningLevel>
+      <AdditionalOptions>/w14242 /w14254 /w14263 /w14265 /w14287 /w14296 /w14311 /w14826 /w14905 /w14906 /w14928 %(AdditionalOptions)</AdditionalOptions>
+      <AdditionalIncludeDirectories>$(ProjectDir);%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+    </ClCompile>
+    <Link>
+      <AdditionalDependencies>psapi.lib;%(AdditionalDependencies)</AdditionalDependencies>
+    </Link>
+  </ItemDefinitionGroup>
+  <ItemGroup>
+    <ClCompile Include="channels.cpp" />
+    <ClCompile Include="concurrent_cache.cpp" />
+    <ClCompile Include="logging.cpp" />
+    <ClCompile Include="main.cpp" />
+    <ClCompile Include="pipelines.cpp" />
+    <!-- Own object directory: channels.cpp and header_check\channels.cpp share a name. -->
+    <ClCompile Include="header_check\channels.cpp">
+      <ObjectFileName>$(IntDir)header_check\</ObjectFileName>
+    </ClCompile>
+    <ClCompile Include="header_check\concurrent_cache.cpp">
+      <ObjectFileName>$(IntDir)header_check\</ObjectFileName>
+    </ClCompile>
+    <ClCompile Include="header_check\logging.cpp">
+      <ObjectFileName>$(IntDir)header_check\</ObjectFileName>
+    </ClCompile>
+    <ClCompile Include="header_check\pipelines.cpp">
+      <ObjectFileName>$(IntDir)header_check\</ObjectFileName>
+    </ClCompile>
+    <ClCompile Include="header_check\platform.cpp">
+      <ObjectFileName>$(IntDir)header_check\</ObjectFileName>
+    </ClCompile>
+    <ClCompile Include="..\third_party\catch2\catch_amalgamated.cpp">
+      <PreprocessorDefinitions>CATCH_AMALGAMATED_CUSTOM_MAIN;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <WarningLevel>TurnOffAllWarnings</WarningLevel>
+    </ClCompile>
+  </ItemGroup>
+  <ItemGroup>
+    <ClInclude Include="channels\reader_tests.h" />
+    <ClInclude Include="channels\writer_tests.h" />
+    <ClInclude Include="concurrent_cache\concurrent_cache_expirations.h" />
+    <ClInclude Include="concurrent_cache\concurrent_cache.h" />
+    <ClInclude Include="pipelines\custom_pool_resource_tests.h" />
+    <ClInclude Include="pipelines\pipeline_tests.h" />
+    <ClInclude Include="pipelines\position_tests.h" />
+    <ClInclude Include="pipelines\segmented_byte_view_tests.h" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\include\xtd\xtd.vcxproj">
+      <Project>{5B0C6B52-6D0F-4B0E-9C57-0F3A52C1D001}</Project>
+      <LinkLibraryDependencies>false</LinkLibraryDependencies>
+    </ProjectReference>
+  </ItemGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
+</Project>

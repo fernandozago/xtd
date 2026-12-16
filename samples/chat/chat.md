@@ -4,14 +4,14 @@ A lightweight terminal-based chat server.
 
 ## Build and Run
 
-Build with CMake (see [README.txt](../../README.txt)) and run `chat` from `build/<preset>/bin`:
+Build the `chat` project (see [docs/building.md](../../docs/building.md)) and run it:
 
 ```bash
 # Uses the default port (9090)
-build/linux-gcc-release/bin/chat
+build/linux-gcc/bin/Release/chat
 
-# Uses port 8080 (Windows: build\windows-msvc-release\bin\chat.exe 8080)
-build/linux-gcc-release/bin/chat 8080
+# Uses port 8080 (Windows: build\windows\bin\Release\chat.exe 8080)
+build/linux-gcc/bin/Release/chat 8080
 ```
 
 Press **Enter** in the server terminal to stop it.

@@ -89,6 +89,4 @@ function(xtd_add_coverage_target)
         VERBATIM
         COMMENT "Running tests and generating the coverage report"
     )
-
-    set_target_properties(coverage PROPERTIES FOLDER "tests")
 endfunction()

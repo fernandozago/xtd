@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- All build output goes to build\windows\; nothing is written next to the sources. -->
+<Project xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <PropertyGroup>
+    <OutDir>$(XtdRoot)build\windows\bin\$(Configuration)\</OutDir>
+    <IntDir>$(XtdRoot)build\windows\obj\$(MSBuildProjectName)\$(Configuration)\</IntDir>
+  </PropertyGroup>
+</Project>

@@ -21,21 +21,30 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v5
 
-      - name: Configure
-        run: cmake --preset windows-vs2026
-
-      - name: Build
-        run: cmake --build --preset windows-vs2026-release --parallel 4
+      - name: Build (xtd.slnx)
+        shell: pwsh
+        run: .\scripts\build.ps1 --release
 
       - name: Test
-        run: ctest --preset windows-vs2026-release --no-tests=error
+        shell: pwsh
+        run: .\scripts\run_tests.ps1 --release
+
+      # Consumers on Windows use the CMake target: keep that build working too.
+      - name: Build and test (CMake)
+        shell: pwsh
+        run: |
+          cmake -S . -B build/cmake -DXTD_BUILD_BENCHMARKS=OFF
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          cmake --build build/cmake --config Release --parallel 4
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          ctest --test-dir build/cmake -C Release --output-on-failure --no-tests=error
 
       - name: Upload Release test results
         if: always() && !cancelled()
         uses: actions/upload-artifact@v7
         with:
-          name: release-test-results-windows-vs2026-release
-          path: build/windows-vs2026/test-results/*.xml
+          name: release-test-results-windows-msvc-release
+          path: build/windows/test-results/*.xml
           if-no-files-found: error
           retention-days: 14
 
@@ -43,9 +52,7 @@ jobs:
         id: benchmark
         if: always() && !cancelled()
         shell: pwsh
-        env:
-          CMAKE_BUILD_PARALLEL_LEVEL: 4
-        run: .\run_benchmarks.ps1
+        run: .\scripts\run_benchmarks.ps1
 
       - name: Upload benchmark results
         if: always() && !cancelled() && steps.benchmark.outcome == 'success'
@@ -119,7 +126,7 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: release-test-results-linux-gcc-release
-          path: build/linux-gcc-release/test-results/*.xml
+          path: build/linux-gcc/test-results/*.xml
           if-no-files-found: error
           retention-days: 14
 
@@ -179,7 +186,7 @@ jobs:
           LANG: en_US.UTF-8
           LC_ALL: en_US.UTF-8
           CMAKE_BUILD_PARALLEL_LEVEL: 4
-        run: ./run_benchmarks.sh
+        run: ./scripts/run_benchmarks.sh
 
       - name: Upload benchmark results
         if: always() && !cancelled() && steps.benchmark.outcome == 'success'
@@ -239,7 +246,7 @@ jobs:
         if: always() && !cancelled()
         shell: bash
         run: |
-          for preset in windows-vs2026-release linux-gcc-release; do
+          for preset in windows-msvc-release linux-gcc-release; do
             dir="release-test-results/release-test-results-${preset}"
             if ! find "$dir" -maxdepth 1 -name '*.xml' -type f -print -quit | grep -q .; then
               echo "Missing Release test results for ${preset}" >&2

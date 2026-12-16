@@ -2,7 +2,7 @@
 #define XTD_TESTS_CUSTOM_POOL_RESOURCE_TESTS_H
 
 #include <limits>
-#include "../third_party/catch2/catch_amalgamated.hpp"
+#include <catch_amalgamated.hpp>
 
 #include <xtd/pipelines.h>
 

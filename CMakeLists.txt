@@ -11,16 +11,15 @@ list(APPEND CMAKE_MODULE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/cmake")
 include(XtdOptions)
 include(XtdCompilerSettings)
 
+# Windows development uses xtd.slnx; this build serves Linux, CI and consumers of
+# the xtd::xtd target on every platform.
+
 # -----------------------------------------------------------------------------
 # Global build layout
 # -----------------------------------------------------------------------------
 if(PROJECT_IS_TOP_LEVEL)
     set(CMAKE_CXX_EXTENSIONS OFF)
     set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
-
-    # Keep xtd and its test and benchmark projects at the solution root;
-    # group samples and utility targets into their respective folders.
-    set_property(GLOBAL PROPERTY USE_FOLDERS ON)
 
     # Only two configurations are supported: Debug and Release.
     get_property(xtd_is_multi_config GLOBAL PROPERTY GENERATOR_IS_MULTI_CONFIG)
@@ -34,9 +33,10 @@ if(PROJECT_IS_TOP_LEVEL)
         set_property(CACHE CMAKE_BUILD_TYPE PROPERTY STRINGS Debug Release)
     endif()
 
-    set(CMAKE_RUNTIME_OUTPUT_DIRECTORY "${PROJECT_BINARY_DIR}/bin")
-    set(CMAKE_LIBRARY_OUTPUT_DIRECTORY "${PROJECT_BINARY_DIR}/lib")
-    set(CMAKE_ARCHIVE_OUTPUT_DIRECTORY "${PROJECT_BINARY_DIR}/lib")
+    # The Linux presets choose build/linux-<compiler>/bin/<Debug|Release>.
+    if(NOT CMAKE_RUNTIME_OUTPUT_DIRECTORY)
+        set(CMAKE_RUNTIME_OUTPUT_DIRECTORY "${PROJECT_BINARY_DIR}/bin")
+    endif()
 endif()
 
 # -----------------------------------------------------------------------------
@@ -53,15 +53,6 @@ set(XTD_PUBLIC_HEADERS
     include/xtd/logging.h             # logger + console, file and OpenTelemetry sinks
 )
 
-set(XTD_DOCUMENTATION
-    README.md
-    README.txt
-    docs/channels.md
-    docs/concurrent_cache.md
-    docs/logging.md
-    docs/pipelines.md
-)
-
 add_library(xtd INTERFACE)
 add_library(xtd::xtd ALIAS xtd)
 
@@ -71,12 +62,6 @@ target_sources(xtd INTERFACE
     BASE_DIRS "${PROJECT_SOURCE_DIR}/include"
     FILES ${XTD_PUBLIC_HEADERS}
 )
-
-# IDE-only sources: make "xtd" a browsable library project in Visual Studio
-# (nothing is compiled, no .lib is produced).
-target_sources(xtd PRIVATE ${XTD_PUBLIC_HEADERS} ${XTD_DOCUMENTATION})
-source_group("Header Files" FILES ${XTD_PUBLIC_HEADERS})
-source_group("Documentation" FILES ${XTD_DOCUMENTATION})
 
 target_compile_features(xtd INTERFACE cxx_std_23)
 target_link_libraries(xtd INTERFACE Threads::Threads)

@@ -1,0 +1,27 @@
+<Solution>
+  <Configurations>
+    <Platform Name="x64" />
+  </Configurations>
+  <Folder Name="/docs/">
+    <File Path="docs/building.md" />
+    <File Path="docs/channels.md" />
+    <File Path="docs/concurrent_cache.md" />
+    <File Path="docs/logging.md" />
+    <File Path="docs/pipelines.md" />
+    <File Path="README.md" />
+  </Folder>
+  <Folder Name="/msbuild/">
+    <File Path="msbuild/executable.props" />
+    <File Path="msbuild/output.props" />
+    <File Path="msbuild/xtd.props" />
+  </Folder>
+  <Folder Name="/samples/">
+    <Project Path="samples/channels/channels.vcxproj" Id="5b0c6b52-6d0f-4b0e-9c57-0f3a52c1d004" />
+    <Project Path="samples/chat/chat.vcxproj" Id="5b0c6b52-6d0f-4b0e-9c57-0f3a52c1d005" />
+    <Project Path="samples/pipelines/pipelines.vcxproj" Id="5b0c6b52-6d0f-4b0e-9c57-0f3a52c1d006" />
+    <Project Path="samples/stdin/stdin.vcxproj" Id="5b0c6b52-6d0f-4b0e-9c57-0f3a52c1d007" />
+  </Folder>
+  <Project Path="benchmarks/benchmarks.vcxproj" Id="5b0c6b52-6d0f-4b0e-9c57-0f3a52c1d003" />
+  <Project Path="include/xtd/xtd.vcxproj" Id="5b0c6b52-6d0f-4b0e-9c57-0f3a52c1d001" />
+  <Project Path="tests/tests.vcxproj" Id="5b0c6b52-6d0f-4b0e-9c57-0f3a52c1d002" />
+</Solution>

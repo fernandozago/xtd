@@ -1,7 +1,7 @@
 #ifndef XTD_TESTS_POSITION_TESTS_H
 #define XTD_TESTS_POSITION_TESTS_H
 
-#include "../third_party/catch2/catch_amalgamated.hpp"
+#include <catch_amalgamated.hpp>
 
 #include <xtd/pipelines.h>
 

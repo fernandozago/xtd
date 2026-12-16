@@ -1,4 +1,4 @@
-#include "third_party/nanobench.h"
+#include <nanobench.h>
 
 #include <chrono>
 #include <latch>

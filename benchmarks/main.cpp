@@ -1,9 +1,14 @@
 #define ANKERL_NANOBENCH_IMPLEMENT
-#include "third_party/nanobench.h"
+#include <nanobench.h>
 
 #include <iostream>
 #include <string_view>
 #include <vector>
+
+int run_channels_benchmark();
+int run_concurrent_cache_benchmark();
+int run_memory_pools_benchmark();
+int run_pipelines_benchmark();
 
 namespace
 {
@@ -12,12 +17,15 @@ namespace
         std::string_view name;
         int (*run)();
     };
-}
 
-#include "benchmark_suites.h"
+    // One entry per benchmarks/<name>.cpp; <name> is the --lib=<name> value.
+    constexpr benchmark_suite suites[] = {
+        { "channels", run_channels_benchmark },
+        { "concurrent_cache", run_concurrent_cache_benchmark },
+        { "memory_pools", run_memory_pools_benchmark },
+        { "pipelines", run_pipelines_benchmark },
+    };
 
-namespace
-{
     void usage()
     {
         std::cout << "Usage: benchmarks [--lib=<name>[,<name>...]] [--list] [--help]\n";

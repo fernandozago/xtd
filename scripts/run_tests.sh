@@ -3,10 +3,10 @@
 #  run_tests.sh - build and run the xtd unit tests (Linux)
 #
 #  Usage:
-#    ./run_tests.sh                            run every test suite
-#    ./run_tests.sh --lib=channels             run one test suite
-#    ./run_tests.sh --lib=channels,pipelines   run several test suites
-#    ./run_tests.sh --release                  build and run in Release (default: Debug)
+#    ./scripts/run_tests.sh                            run every test suite
+#    ./scripts/run_tests.sh --lib=channels             run one test suite
+#    ./scripts/run_tests.sh --lib=channels,pipelines   run several test suites
+#    ./scripts/run_tests.sh --release                  build and run in Release (default: Debug)
 #
 #  Options:
 #    --lib=<a,b>  run only the listed suites
@@ -14,17 +14,18 @@
 #    --help       show this help
 #
 #  Steps:
-#    1. configures and builds the "linux-tests" preset (GCC, Debug) or
-#       "linux-tests-release" (GCC, Release) with --release
+#    1. configures and builds the "linux-gcc-debug" preset, or
+#       "linux-gcc-release" with --release
 #    2. runs the selected suites with CTest
-#    3. JUnit reports go to build/linux-tests/test-results/<name>.xml
+#    3. JUnit reports go to build/linux-gcc/test-results/<name>.xml
 #
 #  Exit code: 0 when every selected test passes, non-zero otherwise.
 # =============================================================================
 set -Eeuo pipefail
 
-ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-PRESET="linux-tests"
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+PRESET="linux-gcc-debug"
+
 usage() {
     sed -n '5,13p' "${BASH_SOURCE[0]}" | sed -E 's/^# ? ?//'
 }
@@ -57,13 +58,13 @@ done
 run_all=0
 (( ${#libs[@]} > 0 )) || run_all=1
 
-if (( release )); then PRESET="linux-tests-release"; fi
-RESULTS_DIR="build/${PRESET}/test-results"
+if (( release )); then PRESET="linux-gcc-release"; fi
+RESULTS_DIR="build/linux-gcc/test-results"
 
 cd "${ROOT}"
 
 # --- Validate suite names (one suite per tests/<name>.cpp) -----------------------
-mapfile -t available < <(find tests -maxdepth 1 -name '*.cpp' -printf '%f\n' | sed 's/\.cpp$//' | sort)
+mapfile -t available < <(find tests -maxdepth 1 -name '*.cpp' ! -name main.cpp -printf '%f\n' | sed 's/\.cpp$//' | sort)
 
 for lib in "${libs[@]}"; do
     printf '%s\n' "${available[@]}" | grep -qx -- "${lib}" \

@@ -90,18 +90,27 @@ If this project interests you, feel free to fork it, experiment, and submit a pu
 ## Requirements
 
 * A C++23 compiler: MSVC 19.40+ (Visual Studio 2022 17.10+ / 2026), GCC 14+ or Clang 18+.
-* CMake 3.25+ (Linux: GNU Make; Windows: Visual Studio, which ships CMake and Ninja).
+* Windows: Visual Studio 2026 (open `xtd.slnx`). Linux: CMake 3.25+ and GNU Make.
 * Supported platforms: **Windows** (Visual Studio / MSVC) and **Linux** (GCC / Clang).
 
-Step-by-step build instructions for every platform are in [README.txt](README.txt).
+Step-by-step instructions, the project layout and how to add files are in [docs/building.md](docs/building.md).
+
+Windows: open `xtd.slnx`, or use any PowerShell terminal:
+
+```powershell
+.\scripts\build.ps1 --release
+.\scripts\run_tests.ps1 --release
+```
+
+Linux:
 
 ```bash
-cmake --preset linux-gcc-release        # or: windows-msvc-release, windows-vs2026, ...
-cmake --build --preset linux-gcc-release
+cmake --preset linux-gcc-release
+cmake --build --preset linux-gcc-release -j "$(nproc)"
 ctest --preset linux-gcc-release
 ```
 
-The library is header-only. With CMake, link the `xtd::xtd` target; otherwise add `include` to the include path and write `#include <xtd/channels.h>`:
+The library is header-only. With CMake, link the `xtd::xtd` target; with Visual Studio, import `msbuild\xtd.props`; otherwise add `include` to the include path and write `#include <xtd/channels.h>`:
 
 ```bash
 g++ -std=c++23 -pthread -I./include app.cpp -o app
@@ -111,7 +120,7 @@ OS-specific code lives in [`include/xtd/platform.h`](include/xtd/platform.h) (fi
 
 ## Samples
 
-Each sample has its own `samples/<name>/` directory and is built as `<name>` into `build/<preset>/bin/` (Visual Studio solutions: `bin/Debug` or `bin/Release`).
+Each sample has its own `samples/<name>/` directory and is built as `<name>` into `build/linux-<compiler>/bin/<Debug|Release>/` (Linux) or `build\windows\bin\<Debug|Release>\` (Windows).
 
 | Sample | Demonstrates | Run |
 |---|---|---|
@@ -122,7 +131,7 @@ Each sample has its own `samples/<name>/` directory and is built as `<name>` int
 
 ```bash
 cmake --build --preset linux-gcc-release -j "$(nproc)" --target chat
-build/linux-gcc-release/bin/chat 9090
+build/linux-gcc/bin/Release/chat 9090
 ```
 
 ## Benchmarks
@@ -161,14 +170,14 @@ Results are stored per platform in `benchmarks/results/linux/` and `benchmarks/r
 The `run_benchmarks` scripts build the single `benchmarks` executable in Release and run the selected benchmarks, writing the results there. They never commit or push; review and commit the results yourself:
 
 ```bash
-./run_benchmarks.sh                             # Linux: every benchmark
-./run_benchmarks.sh --lib=channels              # Linux: one benchmark
-./run_benchmarks.sh --lib=channels,pipelines    # Linux: several benchmarks
+./scripts/run_benchmarks.sh                             # Linux: every benchmark
+./scripts/run_benchmarks.sh --lib=channels              # Linux: one benchmark
+./scripts/run_benchmarks.sh --lib=channels,pipelines    # Linux: several benchmarks
 ```
 
 ```powershell
-.\run_benchmarks.ps1                            # Windows (uses the CMake bundled with Visual Studio 2026)
-.\run_benchmarks.ps1 --lib=channels
+.\scripts\run_benchmarks.ps1                            # Windows
+.\scripts\run_benchmarks.ps1 --lib=channels
 ```
 
 Available benchmarks: `channels`, `concurrent_cache`, `memory_pools`, `pipelines`.
@@ -179,26 +188,26 @@ Benchmark results are machine- and configuration-dependent. Review the machine s
 
 Channel, pipeline, concurrent cache, and logging tests are available under [`tests`](tests).
 
-The `run_tests` scripts build the tests (Debug by default, or Release with `--release`) and run all or selected suites with CTest:
+The `run_tests` scripts build the tests (Debug by default, or Release with `--release`) and run all or selected suites:
 
 ```bash
-./run_tests.sh                             # Linux: every suite
-./run_tests.sh --lib=channels,pipelines    # Linux: selected suites
-./run_tests.sh --release                   # Linux: Release build (faster stress tests)
+./scripts/run_tests.sh                             # Linux: every suite
+./scripts/run_tests.sh --lib=channels,pipelines    # Linux: selected suites
+./scripts/run_tests.sh --release                   # Linux: Release build (faster stress tests)
 ```
 
 ```powershell
-.\run_tests.ps1                            # Windows (uses the CMake bundled with Visual Studio 2026)
-.\run_tests.ps1 --lib=channels
-.\run_tests.ps1 --release                  # Windows: Release build
+.\scripts\run_tests.ps1                            # Windows
+.\scripts\run_tests.ps1 --lib=channels
+.\scripts\run_tests.ps1 --release                  # Windows: Release build
 ```
 
 Available suites: `channels`, `concurrent_cache`, `logging`, `pipelines`. The scripts exit with a non-zero code when a test fails.
 
-Or run CTest directly for any configured preset (JUnit reports are written to `build/<preset>/test-results/`):
+Or run CTest directly for any configured preset (JUnit reports are written to `build/linux-<compiler>/test-results/`):
 
 ```bash
-ctest --preset linux-gcc-release          # or windows-msvc-release, ...
+ctest --preset linux-gcc-release          # or any other configured preset
 ```
 
 Generate an HTML coverage report (GCC + lcov) in `build/linux-gcc-coverage/coverage/html/`:
@@ -303,9 +312,9 @@ Suggested next step: run the existing tests under sanitizers before expanding th
 Suggested next step: publish a compiler support matrix from the CI results.
 
 * [x] GitHub Actions workflow.
-* [x] CMake build with presets (Windows/MSVC, Linux/GCC and Clang).
+* [x] CMake build with presets (Linux/GCC and Clang, Windows/MSVC).
 * [x] CMake interface target (`xtd::xtd`) and package installation (`find_package(xtd)`).
-* [x] Visual Studio solution generator (`generate-vs2026.ps1`).
+* [x] Visual Studio solution (`xtd.slnx`) with a check that keeps it in sync with CMake.
 * [x] Windows and Linux CI matrix.
 * [ ] Add a Conan package.
 * [ ] Add a vcpkg port.

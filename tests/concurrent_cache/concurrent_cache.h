@@ -3,7 +3,7 @@
 
 #include <barrier>
 
-#include "../third_party/catch2/catch_amalgamated.hpp"
+#include <catch_amalgamated.hpp>
 #include <xtd/concurrent_cache.h>
 
 struct ConcurrentCacheTests

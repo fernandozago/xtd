@@ -1,9 +1,10 @@
-# Build trees (CMake presets write everything under build/<preset>/)
+# Build trees (Linux: build/linux-<compiler>/, Visual Studio: build/windows/)
 build/
 out/
 
 # IDE state
 .vs/
+*.vcxproj.user
 CMakeUserPresets.json
 
 # Local data of the docker_compose observability stacks

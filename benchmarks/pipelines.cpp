@@ -1,6 +1,6 @@
 //#define ANKERL_NANOBENCH_LOG_ENABLED
 
-#include "third_party/nanobench.h"
+#include <nanobench.h>
 
 #include <format>
 #include <latch>

@@ -5,22 +5,17 @@
     {
       "name": "base",
       "hidden": true,
-      "generator": "Ninja",
       "binaryDir": "${sourceDir}/build/${presetName}",
-      "installDir": "${sourceDir}/build/install/${presetName}",
-      "cacheVariables": {
-        "CMAKE_EXPORT_COMPILE_COMMANDS": "ON"
-      }
+      "installDir": "${sourceDir}/build/install/${presetName}"
     },
     {
       "name": "windows-base",
       "hidden": true,
       "inherits": "base",
+      "generator": "Ninja",
       "architecture": { "value": "x64", "strategy": "external" },
       "toolset": { "value": "host=x64", "strategy": "external" },
-      "cacheVariables": {
-        "CMAKE_CXX_COMPILER": "cl.exe"
-      },
+      "cacheVariables": { "CMAKE_CXX_COMPILER": "cl.exe" },
       "condition": { "type": "equals", "lhs": "${hostSystemName}", "rhs": "Windows" },
       "vendor": {
         "microsoft.com/VisualStudioSettings/CMake/1.0": { "hostOS": [ "Windows" ] }
@@ -41,117 +36,52 @@
     },
 
     {
-      "name": "windows-msvc-debug",
-      "displayName": "Windows x64 - MSVC - Debug",
-      "inherits": "windows-base",
-      "cacheVariables": { "CMAKE_BUILD_TYPE": "Debug" }
-    },
-    {
-      "name": "windows-msvc-release",
-      "displayName": "Windows x64 - MSVC - Release",
-      "inherits": "windows-base",
-      "cacheVariables": { "CMAKE_BUILD_TYPE": "Release" }
-    },
-    {
-      "name": "windows-vs2026",
-      "displayName": "Windows x64 - Visual Studio 2026 solution (.slnx)",
-      "description": "Generates a Visual Studio solution under build/windows-vs2026",
-      "inherits": "base",
-      "generator": "Visual Studio 18 2026",
-      "architecture": { "value": "x64", "strategy": "set" },
-      "condition": { "type": "equals", "lhs": "${hostSystemName}", "rhs": "Windows" }
-    },
-    {
-      "name": "windows-vs2022",
-      "displayName": "Windows x64 - Visual Studio 2022 solution (.sln)",
-      "description": "Generates a Visual Studio solution under build/windows-vs2022",
-      "inherits": "base",
-      "generator": "Visual Studio 17 2022",
-      "architecture": { "value": "x64", "strategy": "set" },
-      "condition": { "type": "equals", "lhs": "${hostSystemName}", "rhs": "Windows" }
-    },
-    {
-      "name": "windows-benchmark",
-      "displayName": "Windows x64 - Benchmarks (Release, used by run_benchmarks.ps1)",
-      "description": "Benchmarks only, Visual Studio 2026 generator (works without a Developer prompt)",
-      "inherits": "base",
-      "generator": "Visual Studio 18 2026",
-      "architecture": { "value": "x64", "strategy": "set" },
-      "cacheVariables": {
-        "XTD_BUILD_TESTS": "OFF",
-        "XTD_BUILD_SAMPLES": "OFF",
-        "XTD_BUILD_BENCHMARKS": "ON"
-      },
-      "condition": { "type": "equals", "lhs": "${hostSystemName}", "rhs": "Windows" }
-    },
-    {
-      "name": "windows-tests",
-      "displayName": "Windows x64 - Tests (Debug, used by run_tests.ps1)",
-      "description": "Tests only, Visual Studio 2026 generator (works without a Developer prompt)",
-      "inherits": "base",
-      "generator": "Visual Studio 18 2026",
-      "architecture": { "value": "x64", "strategy": "set" },
-      "cacheVariables": {
-        "XTD_BUILD_TESTS": "ON",
-        "XTD_BUILD_SAMPLES": "OFF",
-        "XTD_BUILD_BENCHMARKS": "OFF"
-      },
-      "condition": { "type": "equals", "lhs": "${hostSystemName}", "rhs": "Windows" }
-    },
-
-    {
-      "name": "linux-tests",
-      "displayName": "Linux - GCC - Tests (Debug, used by run_tests.sh)",
-      "inherits": "linux-base",
-      "cacheVariables": {
-        "CMAKE_CXX_COMPILER": "g++",
-        "CMAKE_BUILD_TYPE": "Debug",
-        "XTD_BUILD_TESTS": "ON",
-        "XTD_BUILD_SAMPLES": "OFF",
-        "XTD_BUILD_BENCHMARKS": "OFF"
-      }
-    },
-    {
-      "name": "linux-tests-release",
-      "displayName": "Linux - GCC - Tests (Release, used by run_tests.sh --release)",
-      "inherits": "linux-tests",
-      "cacheVariables": { "CMAKE_BUILD_TYPE": "Release" }
-    },
-    {
-      "name": "linux-benchmark",
-      "displayName": "Linux - GCC - Benchmarks (Release, used by run_benchmarks.sh)",
-      "inherits": "linux-base",
-      "cacheVariables": {
-        "CMAKE_CXX_COMPILER": "g++",
-        "CMAKE_BUILD_TYPE": "Release",
-        "XTD_BUILD_TESTS": "OFF",
-        "XTD_BUILD_SAMPLES": "OFF",
-        "XTD_BUILD_BENCHMARKS": "ON"
-      }
-    },
-    {
       "name": "linux-gcc-debug",
       "displayName": "Linux - GCC - Debug",
       "inherits": "linux-base",
-      "cacheVariables": { "CMAKE_CXX_COMPILER": "g++", "CMAKE_BUILD_TYPE": "Debug" }
+      "binaryDir": "${sourceDir}/build/linux-gcc/obj/Debug",
+      "cacheVariables": {
+        "CMAKE_CXX_COMPILER": "g++",
+        "CMAKE_BUILD_TYPE": "Debug",
+        "CMAKE_RUNTIME_OUTPUT_DIRECTORY": "${sourceDir}/build/linux-gcc/bin/Debug",
+        "XTD_TEST_RESULTS_DIR": "${sourceDir}/build/linux-gcc/test-results"
+      }
     },
     {
       "name": "linux-gcc-release",
       "displayName": "Linux - GCC - Release",
       "inherits": "linux-base",
-      "cacheVariables": { "CMAKE_CXX_COMPILER": "g++", "CMAKE_BUILD_TYPE": "Release" }
+      "binaryDir": "${sourceDir}/build/linux-gcc/obj/Release",
+      "cacheVariables": {
+        "CMAKE_CXX_COMPILER": "g++",
+        "CMAKE_BUILD_TYPE": "Release",
+        "CMAKE_RUNTIME_OUTPUT_DIRECTORY": "${sourceDir}/build/linux-gcc/bin/Release",
+        "XTD_TEST_RESULTS_DIR": "${sourceDir}/build/linux-gcc/test-results"
+      }
     },
     {
       "name": "linux-clang-debug",
       "displayName": "Linux - Clang - Debug",
       "inherits": "linux-base",
-      "cacheVariables": { "CMAKE_CXX_COMPILER": "clang++", "CMAKE_BUILD_TYPE": "Debug" }
+      "binaryDir": "${sourceDir}/build/linux-clang/obj/Debug",
+      "cacheVariables": {
+        "CMAKE_CXX_COMPILER": "clang++",
+        "CMAKE_BUILD_TYPE": "Debug",
+        "CMAKE_RUNTIME_OUTPUT_DIRECTORY": "${sourceDir}/build/linux-clang/bin/Debug",
+        "XTD_TEST_RESULTS_DIR": "${sourceDir}/build/linux-clang/test-results"
+      }
     },
     {
       "name": "linux-clang-release",
       "displayName": "Linux - Clang - Release",
       "inherits": "linux-base",
-      "cacheVariables": { "CMAKE_CXX_COMPILER": "clang++", "CMAKE_BUILD_TYPE": "Release" }
+      "binaryDir": "${sourceDir}/build/linux-clang/obj/Release",
+      "cacheVariables": {
+        "CMAKE_CXX_COMPILER": "clang++",
+        "CMAKE_BUILD_TYPE": "Release",
+        "CMAKE_RUNTIME_OUTPUT_DIRECTORY": "${sourceDir}/build/linux-clang/bin/Release",
+        "XTD_TEST_RESULTS_DIR": "${sourceDir}/build/linux-clang/test-results"
+      }
     },
     {
       "name": "linux-gcc-coverage",
@@ -164,27 +94,29 @@
         "XTD_BUILD_SAMPLES": "OFF",
         "XTD_BUILD_BENCHMARKS": "OFF"
       }
+    },
+    {
+      "name": "windows-msvc-debug",
+      "displayName": "Windows x64 - MSVC - Debug (also the clangd database)",
+      "inherits": "windows-base",
+      "cacheVariables": { "CMAKE_BUILD_TYPE": "Debug" }
+    },
+    {
+      "name": "windows-msvc-release",
+      "displayName": "Windows x64 - MSVC - Release",
+      "inherits": "windows-base",
+      "cacheVariables": { "CMAKE_BUILD_TYPE": "Release" }
     }
   ],
 
   "buildPresets": [
-    { "name": "windows-msvc-debug",   "configurePreset": "windows-msvc-debug" },
-    { "name": "windows-msvc-release", "configurePreset": "windows-msvc-release" },
-    { "name": "windows-vs2026-debug",   "configurePreset": "windows-vs2026", "configuration": "Debug" },
-    { "name": "windows-vs2026-release", "configurePreset": "windows-vs2026", "configuration": "Release" },
-    { "name": "windows-vs2022-debug",   "configurePreset": "windows-vs2022", "configuration": "Debug" },
-    { "name": "windows-vs2022-release", "configurePreset": "windows-vs2022", "configuration": "Release" },
     { "name": "linux-gcc-debug",      "configurePreset": "linux-gcc-debug" },
     { "name": "linux-gcc-release",    "configurePreset": "linux-gcc-release" },
     { "name": "linux-clang-debug",    "configurePreset": "linux-clang-debug" },
     { "name": "linux-clang-release",  "configurePreset": "linux-clang-release" },
     { "name": "linux-gcc-coverage",   "configurePreset": "linux-gcc-coverage" },
-    { "name": "windows-benchmark",    "configurePreset": "windows-benchmark", "configuration": "Release" },
-    { "name": "linux-benchmark",      "configurePreset": "linux-benchmark" },
-    { "name": "windows-tests",        "configurePreset": "windows-tests", "configuration": "Debug" },
-    { "name": "windows-tests-release", "configurePreset": "windows-tests", "configuration": "Release" },
-    { "name": "linux-tests",          "configurePreset": "linux-tests" },
-    { "name": "linux-tests-release",  "configurePreset": "linux-tests-release" }
+    { "name": "windows-msvc-debug",   "configurePreset": "windows-msvc-debug" },
+    { "name": "windows-msvc-release", "configurePreset": "windows-msvc-release" }
   ],
 
   "testPresets": [
@@ -194,20 +126,12 @@
       "output": { "outputOnFailure": true },
       "execution": { "noTestsAction": "error", "stopOnFailure": false }
     },
-    { "name": "windows-msvc-debug",   "inherits": "test-base", "configurePreset": "windows-msvc-debug" },
-    { "name": "windows-msvc-release", "inherits": "test-base", "configurePreset": "windows-msvc-release" },
-    { "name": "windows-vs2026-debug",   "inherits": "test-base", "configurePreset": "windows-vs2026", "configuration": "Debug" },
-    { "name": "windows-vs2026-release", "inherits": "test-base", "configurePreset": "windows-vs2026", "configuration": "Release" },
-    { "name": "windows-vs2022-debug",   "inherits": "test-base", "configurePreset": "windows-vs2022", "configuration": "Debug" },
-    { "name": "windows-vs2022-release", "inherits": "test-base", "configurePreset": "windows-vs2022", "configuration": "Release" },
     { "name": "linux-gcc-debug",      "inherits": "test-base", "configurePreset": "linux-gcc-debug" },
     { "name": "linux-gcc-release",    "inherits": "test-base", "configurePreset": "linux-gcc-release" },
     { "name": "linux-clang-debug",    "inherits": "test-base", "configurePreset": "linux-clang-debug" },
     { "name": "linux-clang-release",  "inherits": "test-base", "configurePreset": "linux-clang-release" },
     { "name": "linux-gcc-coverage",   "inherits": "test-base", "configurePreset": "linux-gcc-coverage" },
-    { "name": "windows-tests",        "inherits": "test-base", "configurePreset": "windows-tests", "configuration": "Debug" },
-    { "name": "windows-tests-release", "inherits": "test-base", "configurePreset": "windows-tests", "configuration": "Release" },
-    { "name": "linux-tests",          "inherits": "test-base", "configurePreset": "linux-tests" },
-    { "name": "linux-tests-release",  "inherits": "test-base", "configurePreset": "linux-tests-release" }
+    { "name": "windows-msvc-debug",   "inherits": "test-base", "configurePreset": "windows-msvc-debug" },
+    { "name": "windows-msvc-release", "inherits": "test-base", "configurePreset": "windows-msvc-release" }
   ]
 }
