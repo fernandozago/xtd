@@ -3,16 +3,10 @@ Machine Spec:
   CPU cores (physical/logical per socket): 4 / 8
   Memory: 14.4625 GiB total
 
-Warning, results might be unstable:
-* CPU frequency scaling enabled: CPU 0 between 400.0 and 3,700.0 MHz
-* Turbo is enabled, CPU frequency will fluctuate
-
-Recommendations
-* Use 'pyperf system tune' before benchmarking. See https://github.com/psf/pyperf
 
 |            ns/items |             items/s |    err% |     total | xtd::concurrent_cache throughput
 |--------------------:|--------------------:|--------:|----------:|:---------------------------------
-|               34.35 |       29,112,754.90 |    0.2% |     11.56 | `insert_or_assign`
-|               57.33 |       17,441,497.21 |    0.9% |      9.32 | `get_or_create(ttl: 0ms)`
-|              505.43 |        1,978,493.81 |    0.3% |     11.50 | `get_or_create(ttl: 1ms)`
-|               50.54 |       19,787,845.90 |    0.1% |     11.57 | `get / pre-populated-cache`
+|               45.35 |       22,051,275.02 |    0.3% |     11.54 | `insert_or_assign`
+|               66.57 |       15,022,863.86 |    0.6% |      9.08 | `get_or_create(ttl: 0ms)`
+|              538.60 |        1,856,667.67 |    0.2% |     11.47 | `get_or_create(ttl: 1ms)`
+|               63.21 |       15,819,971.36 |    0.1% |     11.57 | `get / pre-populated-cache`
