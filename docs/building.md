@@ -61,15 +61,6 @@ Requirements: CMake 3.25+, GNU Make and GCC 14+ or Clang 18+ (with libstdc++ 14+
 libcurl is optional.
 
 ```bash
-# Ubuntu / Debian
-sudo apt install -y build-essential cmake libcurl4-openssl-dev
-# Fedora
-sudo dnf install -y gcc-c++ make cmake libcurl-devel
-# Arch
-sudo pacman -S --needed base-devel cmake curl
-```
-
-```bash
 cmake --preset linux-gcc-release
 cmake --build --preset linux-gcc-release -j "$(nproc)"
 ctest --preset linux-gcc-release
@@ -202,11 +193,12 @@ only). For https on Windows, use CMake with libcurl from vcpkg.
 
 ## CMake on Windows
 
-Not needed for development, but supported for consumers and for clangd. From the
-**Developer PowerShell for VS**, which puts CMake, Ninja and `cl.exe` on the PATH:
+Not needed for development, but supported for consumers and for clangd. Open the
+**x64 Native Tools Command Prompt for VS**, which puts CMake, Ninja and the 64-bit
+`cl.exe` on the PATH. Configuring also writes the `compile_commands.json` clangd uses:
 
-```powershell
-cmake --preset windows-msvc-debug      # also writes the compile_commands.json clangd uses
+```bat
+cmake --preset windows-msvc-debug
 cmake --build --preset windows-msvc-debug
 ctest --preset windows-msvc-debug
 ```
@@ -215,8 +207,8 @@ ctest --preset windows-msvc-debug
 
 * **`fatal error: print: No such file or directory`** (Linux): GCC is older than
   14. Install `g++-14` and pass `-DCMAKE_CXX_COMPILER=g++-14`.
-* **`No CMAKE_CXX_COMPILER could be found`** (Windows): use the Developer
-  PowerShell, or open `xtd.slnx` instead.
+* **`No CMAKE_CXX_COMPILER could be found`** (Windows): use the x64
+  Native Tools Command Prompt for VS, or open `xtd.slnx` instead.
 * **`XTD_OTEL_TRANSPORT=CURL but libcurl was not found`**: install libcurl or use
   `-DXTD_OTEL_TRANSPORT=NATIVE`.
 * **Odd emoji or colors in the Windows console**: prefer Windows Terminal, and

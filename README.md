@@ -87,40 +87,229 @@ If this project interests you, feel free to fork it, experiment, and submit a pu
 
 ---
 
-## Requirements
+## Build and run
 
-* A C++23 compiler: MSVC 19.40+ (Visual Studio 2022 17.10+ / 2026), GCC 14+ or Clang 18+.
-* Windows: Visual Studio 2026 (open `xtd.slnx`). Linux: CMake 3.25+ and GNU Make.
-* Supported platforms: **Windows** (Visual Studio / MSVC) and **Linux** (GCC / Clang).
+xtd is **header-only**: there is no library to compile. What you build here are the
+programs that use it (tests, samples and benchmarks).
 
-Step-by-step instructions, the project layout and how to add files are in [docs/building.md](docs/building.md).
+* [Dependencies](#dependencies)
+* [On Linux, with CMake](#on-linux-with-cmake)
+* [On Windows, with Visual Studio](#on-windows-with-visual-studio)
+* [On Windows, with CMake](#on-windows-with-cmake)
+* [Use xtd in your own project](#use-xtd-in-your-own-project)
 
-Windows: open `xtd.slnx`, or use any PowerShell terminal:
+### Dependencies
 
-```powershell
-.\scripts\build.ps1 --release
-.\scripts\run_tests.ps1 --release
-```
+| | Linux | Windows |
+|---|---|---|
+| **Compiler** (C++23) | GCC 14+ or Clang 18+ (with libstdc++ 14+) | Visual Studio 2026, **Desktop development with C++** workload |
+| **Build tools** | CMake 3.25+ and GNU Make | Included in Visual Studio |
+| **libcurl** (optional) | Development package; lets the OpenTelemetry log sink use `https` | Only with the CMake build |
+| **lcov** (optional) | Only for the coverage report | Not used |
 
-Linux:
+Without libcurl, the OpenTelemetry sink uses plain sockets (`http` only). Catch2 (tests) and
+nanobench (benchmarks) are already in [`third_party`](third_party).
+
+### On Linux, with CMake
+
+Run every command from the repository folder.
+
+#### 1. Configure
+
+CMake reads the project and creates the Makefiles. Do this once; you only repeat it
+to switch to another preset.
 
 ```bash
 cmake --preset linux-gcc-release
-cmake --build --preset linux-gcc-release -j "$(nproc)"
-ctest --preset linux-gcc-release
 ```
 
-The library is header-only. With CMake, link the `xtd::xtd` target; with Visual Studio, import `msbuild\xtd.props`; otherwise add `include` to the include path and write `#include <xtd/channels.h>`:
+A **preset** is a ready-made configuration, which picks the compiler and Debug or Release:
+
+| Preset | Compiler | Use it to | Programs go to |
+|---|---|---|---|
+| `linux-gcc-debug` | GCC | debug | `build/linux-gcc/bin/Debug/` |
+| `linux-gcc-release` | GCC | run at full speed | `build/linux-gcc/bin/Release/` |
+| `linux-clang-debug` | Clang | debug | `build/linux-clang/bin/Debug/` |
+| `linux-clang-release` | Clang | run at full speed | `build/linux-clang/bin/Release/` |
+| `linux-gcc-coverage` | GCC | measure test coverage | `build/linux-gcc-coverage/bin/` |
+
+#### 2. Build
 
 ```bash
-g++ -std=c++23 -pthread -I./include app.cpp -o app
+cmake --build --preset linux-gcc-release -j "$(nproc)"
 ```
 
-OS-specific code lives in [`include/xtd/platform.h`](include/xtd/platform.h) (files, sockets, time, process, console and thread helpers for POSIX and Win32).
+`-j "$(nproc)"` uses every CPU core. After changing the code, run only this step again;
+it recompiles just what changed.
+
+To build a single program, add `--target` with its name: `tests`, `benchmarks`, `channels`,
+`chat`, `pipelines` or `stdin`.
+
+```bash
+cmake --build --preset linux-gcc-release -j "$(nproc)" --target chat
+```
+
+#### 3. Run
+
+The programs are ordinary executables in the folder from the table above:
+
+```bash
+ls build/linux-gcc/bin/Release
+build/linux-gcc/bin/Release/channels bounded     # sample: producers and consumers
+build/linux-gcc/bin/Release/pipelines            # sample: streaming and parsing
+build/linux-gcc/bin/Release/stdin                # sample: type lines; an empty line exits
+build/linux-gcc/bin/Release/chat 9090            # sample: chat server; Enter stops it
+```
+
+To try the chat, leave it running and connect from a second terminal with `nc localhost 9090`.
+
+#### 4. Run the tests
+
+```bash
+ctest --preset linux-gcc-release                 # every test
+ctest --preset linux-gcc-release -R channels     # only the channels suite
+```
+
+It should end with `100% tests passed`.
+
+#### Debug build
+
+Use the `linux-gcc-debug` preset in the same commands:
+
+```bash
+cmake --preset linux-gcc-debug
+cmake --build --preset linux-gcc-debug -j "$(nproc)"
+gdb build/linux-gcc/bin/Debug/tests
+```
+
+#### Shortcuts
+
+These scripts configure, build and run in one step:
+
+```bash
+./scripts/run_tests.sh                           # tests, Debug
+./scripts/run_tests.sh --release --lib=channels  # one suite, Release
+./scripts/run_benchmarks.sh --lib=channels       # one benchmark, Release
+```
+
+#### Start over
+
+Everything generated is inside `build/`. If something looks broken, delete it and go back to step 1:
+
+```bash
+rm -rf build
+```
+
+### On Windows, with Visual Studio
+
+This is the easiest way on Windows. No CMake commands are needed.
+
+1. Clone the repository and open **`xtd.slnx`**.
+2. Choose **Debug** or **Release** in the toolbar.
+3. Build everything with **Build > Build Solution** (Ctrl+Shift+B).
+4. In Solution Explorer, right-click `tests`, `benchmarks` or a sample, choose
+   **Set as Startup Project**, and press **Ctrl+F5** to run it or **F5** to debug it.
+
+The `channels` sample needs an argument: right-click the project > **Properties > Debugging >
+Command Arguments**, and type `bounded`.
+
+The same solution can be built from any PowerShell terminal:
+
+```powershell
+.\scripts\build.ps1 --release                           # build everything
+.\scripts\build.ps1 chat --release                      # build one project
+.\build\windows\bin\Release\channels.exe bounded        # run a sample
+.\scripts\run_tests.ps1 --release                       # build and run the tests
+.\scripts\run_benchmarks.ps1 --lib=channels             # build and run one benchmark
+```
+
+Programs go to `build\windows\bin\Debug\` or `build\windows\bin\Release\`.
+
+### On Windows, with CMake
+
+You don't need this to work on xtd, but the same CMake steps work on Windows.
+
+1. In the Start menu, open **x64 Native Tools Command Prompt for VS**. A normal terminal doesn't
+   find `cmake` or the compiler, and the "Developer" prompts target 32-bit by default.
+2. Go to the repository folder, for example `cd /d C:\dev\xtd`.
+3. Configure, build, test and run a sample:
+
+```bat
+cmake --preset windows-msvc-release
+cmake --build --preset windows-msvc-release
+ctest --preset windows-msvc-release
+build\windows-msvc-release\bin\channels.exe bounded
+```
+
+For a Debug build, use `windows-msvc-debug` instead.
+
+### Use xtd in your own project
+
+A complete example with CMake. Put xtd inside your project folder:
+
+```text
+my_app/
+├── CMakeLists.txt
+├── main.cpp
+└── xtd/              (this repository)
+```
+
+`CMakeLists.txt`:
+
+```cmake
+cmake_minimum_required(VERSION 3.25)
+project(my_app LANGUAGES CXX)
+
+add_subdirectory(xtd)
+
+add_executable(my_app main.cpp)
+target_link_libraries(my_app PRIVATE xtd::xtd)
+```
+
+`main.cpp`:
+
+```cpp
+#include <xtd/channels.h>
+
+#include <print>
+#include <thread>
+
+int main()
+{
+    xtd::channel<int> channel(10);
+
+    std::jthread producer([&channel] {
+        xtd::channel_writer writer(channel);
+        for (int i = 1; i <= 3; ++i) (void)writer.push(i);
+        writer.complete();
+    });
+
+    xtd::channel_reader reader(channel);
+    for (int value : reader.read_all()) std::println("received {}", value);
+}
+```
+
+Build and run it from `my_app`:
+
+```bash
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+cmake --build build
+./build/my_app
+```
+
+`xtd::xtd` sets the include path, C++23 and the required compiler flags for you. Without CMake:
+
+* **Visual Studio:** import `msbuild\xtd.props` in your `.vcxproj`
+  ([how](docs/building.md#using-xtd-in-another-project)).
+* **Command line:** `g++ -std=c++23 -pthread -I<path-to-xtd>/include main.cpp -o my_app`
+
+More details (project layout, CMake options, adding files, troubleshooting) are in
+[docs/building.md](docs/building.md).
 
 ## Samples
 
-Each sample has its own `samples/<name>/` directory and is built as `<name>` into `build/linux-<compiler>/bin/<Debug|Release>/` (Linux) or `build\windows\bin\<Debug|Release>\` (Windows).
+Each sample has its own `samples/<name>/` folder and is built as a program called `<name>`.
+See [Build and run](#build-and-run) for where the programs are.
 
 | Sample | Demonstrates | Run |
 |---|---|---|
@@ -129,10 +318,7 @@ Each sample has its own `samples/<name>/` directory and is built as `<name>` int
 | [stdin.cpp](samples/stdin/stdin.cpp) | Inter-thread console communication using a pipeline, with the main thread consuming data | `stdin` |
 | [Simple Chat Server](samples/chat/chat.md) | A terminal-based TCP chat server with multiple clients and `/name` support | `chat [port]` |
 
-```bash
-cmake --build --preset linux-gcc-release -j "$(nproc)" --target chat
-build/linux-gcc/bin/Release/chat 9090
-```
+OS-specific code lives in [`include/xtd/platform.h`](include/xtd/platform.h) (files, sockets, time, process, console and thread helpers for POSIX and Win32).
 
 ## Benchmarks
 
@@ -196,27 +382,22 @@ The `run_tests` scripts build the tests (Debug by default, or Release with `--re
 ./scripts/run_tests.sh --release                   # Linux: Release build (faster stress tests)
 ```
 
-```powershell
-.\scripts\run_tests.ps1                            # Windows
-.\scripts\run_tests.ps1 --lib=channels
-.\scripts\run_tests.ps1 --release                  # Windows: Release build
-```
+On Windows, use `.\scripts\run_tests.ps1` with the same options.
 
 Available suites: `channels`, `concurrent_cache`, `logging`, `pipelines`. The scripts exit with a non-zero code when a test fails.
+JUnit reports are written to `build/linux-gcc/test-results/` or `build\windows\test-results\`.
 
-Or run CTest directly for any configured preset (JUnit reports are written to `build/linux-<compiler>/test-results/`):
+To run the tests with CMake commands instead, see [Run the tests](#4-run-the-tests).
 
-```bash
-ctest --preset linux-gcc-release          # or any other configured preset
-```
-
-Generate an HTML coverage report (GCC + lcov) in `build/linux-gcc-coverage/coverage/html/`:
+Generate an HTML coverage report on Linux with GCC (needs lcov):
 
 ```bash
 cmake --preset linux-gcc-coverage
 cmake --build --preset linux-gcc-coverage -j "$(nproc)"
 cmake --build --preset linux-gcc-coverage --target coverage
 ```
+
+Open `build/linux-gcc-coverage/coverage/html/index.html` in a browser.
 
 The [GitHub Actions workflow](.github/workflows/tests-and-coverage.yml) runs on pushes and pull requests to `main`, or manually. Two hosted-runner jobs configure, build, test Release and run benchmarks on Windows (MSVC) and Ubuntu 26.04 (GCC 15); only the OTEL service runs in Docker. The Linux job also generates coverage. After both jobs finish, CI combines the Windows and Linux Release JUnit results in one report and deploys successful Linux coverage reports from `main` to GitHub Pages. Benchmark results are available as platform-specific workflow artifacts. The repository's Pages source must be set to GitHub Actions.
 
