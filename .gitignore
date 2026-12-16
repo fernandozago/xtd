@@ -1,4 +1,4 @@
-# Build trees (Linux: build/linux-<compiler>/, Visual Studio: build/windows/)
+# Build trees (CMake: build/<compiler>/, Visual Studio: build/windows/)
 build/
 out/
 

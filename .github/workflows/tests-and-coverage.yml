@@ -23,11 +23,16 @@ jobs:
 
       - name: Build (xtd.slnx)
         shell: pwsh
-        run: .\scripts\build.ps1 --release
+        run: |
+          $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+          $msbuild = & $vswhere -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -find 'MSBuild\**\Bin\amd64\MSBuild.exe' | Select-Object -First 1
+          & $msbuild xtd.slnx -m -nologo -v:m -p:Configuration=Release -p:Platform=x64
 
       - name: Test
         shell: pwsh
-        run: .\scripts\run_tests.ps1 --release
+        run: |
+          New-Item -ItemType Directory -Force build\windows\test-results | Out-Null
+          .\build\windows\bin\Release\tests.exe --reporter console::out=- --reporter junit::out=build\windows\test-results\tests.xml
 
       # Consumers on Windows use the CMake target: keep that build working too.
       - name: Build and test (CMake)
@@ -52,7 +57,13 @@ jobs:
         id: benchmark
         if: always() && !cancelled()
         shell: pwsh
-        run: .\scripts\run_benchmarks.ps1
+        run: |
+          [Console]::OutputEncoding = [Text.Encoding]::UTF8
+          $benchmarks = '.\build\windows\bin\Release\benchmarks.exe'
+          foreach ($name in & $benchmarks --list) {
+            & $benchmarks "--lib=$name" | Tee-Object "benchmarks\results\windows\$name.md"
+            if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          }
 
       - name: Upload benchmark results
         if: always() && !cancelled() && steps.benchmark.outcome == 'success'
@@ -66,6 +77,9 @@ jobs:
   test-linux:
     name: Build (Linux)
     runs-on: ubuntu-26.04
+
+    env:
+      CMAKE_BUILD_PARALLEL_LEVEL: 4
 
     permissions:
       contents: read
@@ -112,41 +126,38 @@ jobs:
       - name: Verify Grafana collector
         run: curl --fail --silent --show-error http://127.0.0.1:13133/ready
 
-      - name: Configure
-        run: cmake --preset linux-gcc-release
-
       - name: Build
-        run: cmake --build --preset linux-gcc-release --parallel 4
+        run: cmake --workflow --preset gcc-release
 
       - name: Test
-        run: ctest --preset linux-gcc-release --no-tests=error
+        run: ctest --preset gcc-release --no-tests=error
 
       - name: Upload Release test results
         if: always() && !cancelled()
         uses: actions/upload-artifact@v7
         with:
           name: release-test-results-linux-gcc-release
-          path: build/linux-gcc/test-results/*.xml
+          path: build/gcc/test-results/*.xml
           if-no-files-found: error
           retention-days: 14
 
       - name: Configure (coverage)
-        run: cmake --preset linux-gcc-coverage -DXTD_OTEL_DEBUG_TRANSPORT=ON
+        run: cmake --preset gcc-coverage -DXTD_OTEL_DEBUG_TRANSPORT=ON
 
       - name: Build, run tests and generate coverage
-        run: cmake --build --preset linux-gcc-coverage --parallel 4
+        run: cmake --build --preset gcc-coverage
 
       - name: Verify test results
         if: always()
         run: |
-          test -s build/linux-gcc-coverage/test-results/channels.xml
-          test -s build/linux-gcc-coverage/test-results/concurrent_cache.xml
-          test -s build/linux-gcc-coverage/test-results/logging.xml
-          test -s build/linux-gcc-coverage/test-results/pipelines.xml
+          test -s build/gcc-coverage/test-results/channels.xml
+          test -s build/gcc-coverage/test-results/concurrent_cache.xml
+          test -s build/gcc-coverage/test-results/logging.xml
+          test -s build/gcc-coverage/test-results/pipelines.xml
 
           echo "Generated JUnit reports:"
 
-          find build/linux-gcc-coverage/test-results \
+          find build/gcc-coverage/test-results \
             -maxdepth 1 \
             -type f \
             -name '*.xml' \
@@ -155,17 +166,17 @@ jobs:
       - name: Verify coverage report
         if: always()
         run: |
-          test -s build/linux-gcc-coverage/coverage/html/index.html
+          test -s build/gcc-coverage/coverage/html/index.html
 
           echo "Generated coverage report:"
-          ls -lh build/linux-gcc-coverage/coverage/html/index.html
+          ls -lh build/gcc-coverage/coverage/html/index.html
 
       - name: Upload test results
         if: always()
         uses: actions/upload-artifact@v7
         with:
           name: test-results
-          path: build/linux-gcc-coverage/test-results/*.xml
+          path: build/gcc-coverage/test-results/*.xml
           if-no-files-found: error
           retention-days: 14
 
@@ -174,7 +185,7 @@ jobs:
         if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
         uses: actions/upload-pages-artifact@v5.0.0
         with:
-          path: build/linux-gcc-coverage/coverage/html
+          path: build/gcc-coverage/coverage/html
 
       - name: Benchmark
         id: benchmark
@@ -182,8 +193,11 @@ jobs:
         env:
           LANG: en_US.UTF-8
           LC_ALL: en_US.UTF-8
-          CMAKE_BUILD_PARALLEL_LEVEL: 4
-        run: ./scripts/run_benchmarks.sh
+        run: |
+          benchmarks=build/gcc/bin/Release/benchmarks
+          for name in $("$benchmarks" --list); do
+            "$benchmarks" "--lib=$name" | tee "benchmarks/results/linux/$name.md"
+          done
 
       - name: Upload benchmark results
         if: always() && !cancelled() && steps.benchmark.outcome == 'success'

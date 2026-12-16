@@ -116,39 +116,30 @@ Run the commands from the repository folder.
 
 #### 1. Build
 
-The first time, create the build folder:
+Pick the compiler and Debug or Release:
 
 ```bash
-cmake --preset linux-gcc-release
+cmake --workflow gcc-release
+cmake --workflow gcc-debug
+cmake --workflow clang-release
+cmake --workflow clang-debug
 ```
 
-Then build everything (tests, benchmarks and all the samples):
+Each command builds everything: tests, benchmarks and all the samples. Run it again after
+changing the code; it recompiles only what changed.
 
-```bash
-cmake --build --preset linux-gcc-release
-```
+It compiles 8 files at a time. To use another number, put it in front of the command:
+`CMAKE_BUILD_PARALLEL_LEVEL=2 cmake --workflow gcc-release`.
 
-After changing the code, run only the second command; it recompiles just what changed.
-
-These are the presets. Each one has its own build folder, so run the first command once for
-each preset you use:
-
-| Preset | Compiler | Use it to | Programs go to |
-|---|---|---|---|
-| `linux-gcc-debug` | GCC | debug | `build/linux-gcc/bin/Debug/` |
-| `linux-gcc-release` | GCC | run at full speed | `build/linux-gcc/bin/Release/` |
-| `linux-clang-debug` | Clang | debug | `build/linux-clang/bin/Debug/` |
-| `linux-clang-release` | Clang | run at full speed | `build/linux-clang/bin/Release/` |
-
-Files are compiled one at a time. To compile several at once, add `-j <jobs>` to the build
-command, for example `-j 8`.
+If an older CMake rejects the command, write `cmake --workflow --preset gcc-release`.
 
 #### 2. Run
 
-The programs are ordinary executables. Go to their folder and run the one you want:
+The programs are in `build/<gcc|clang>/bin/<Debug|Release>/`.
+Go to that folder and run the one you want:
 
 ```bash
-cd build/linux-gcc/bin/Release
+cd build/gcc/bin/Release
 ```
 
 | Program | Run | What it does |
@@ -160,13 +151,13 @@ cd build/linux-gcc/bin/Release
 | Tests | `./tests` | Every test; `./tests --lib=channels` runs one suite |
 | Benchmarks | `./benchmarks` | Every benchmark; `./benchmarks --lib=channels` runs one |
 
-To debug a program, use the `linux-gcc-debug` preset and open it in the debugger, for example
-`gdb build/linux-gcc/bin/Debug/tests`.
+To debug a program, build `gcc-debug` and open it in the debugger, for example
+`gdb build/gcc/bin/Debug/tests`.
 
 #### Start over
 
 Everything generated is inside `build/`. If something looks broken, delete that folder and
-start again from the first command:
+build again:
 
 ```bash
 rm -rf build
@@ -185,17 +176,8 @@ This is the easiest way on Windows. No CMake commands are needed.
 The `channels` sample needs an argument: right-click the project > **Properties > Debugging >
 Command Arguments**, and type `bounded`.
 
-The same solution can be built from any PowerShell terminal:
-
-```powershell
-.\scripts\build.ps1 --release                           # build everything
-.\scripts\build.ps1 chat --release                      # build one project
-.\build\windows\bin\Release\channels.exe bounded        # run a sample
-.\scripts\run_tests.ps1 --release                       # build and run the tests
-.\scripts\run_benchmarks.ps1 --lib=channels             # build and run one benchmark
-```
-
 Programs go to `build\windows\bin\Debug\` or `build\windows\bin\Release\`.
+You can also run them directly from there.
 
 ### On Windows, with CMake
 
@@ -204,16 +186,15 @@ You don't need this to work on xtd, but the same CMake build works on Windows.
 1. In the Start menu, open **x64 Native Tools Command Prompt for VS**. A normal terminal doesn't
    find `cmake` or the compiler, and the "Developer" prompts target 32-bit by default.
 2. Go to the repository folder, for example `cd /d C:\dev\xtd`.
-3. Create the build folder (first time only), build everything, then run any program:
+3. Build everything, then run any program:
 
 ```bat
-cmake --preset windows-msvc-release
-cmake --build --preset windows-msvc-release
-build\windows-msvc-release\bin\channels.exe bounded
-build\windows-msvc-release\bin\tests.exe
+cmake --workflow msvc-release
+build\msvc\bin\Release\channels.exe bounded
+build\msvc\bin\Release\tests.exe
 ```
 
-For a Debug build, use `windows-msvc-debug` instead.
+For a Debug build, use `msvc-debug`; its programs go to `build\msvc\bin\Debug\`.
 
 ### Use xtd in your own project
 
@@ -325,17 +306,19 @@ Recorded output: [benchmarks/results/linux/pipelines.md](benchmarks/results/linu
 Existing pipeline and memory-pool reports may include historical results for
 allocator choices that have since been removed. Re-run the benchmarks to update them.
 Results are stored per platform in `benchmarks/results/linux/` and `benchmarks/results/windows/`.
-The `run_benchmarks` scripts build the single `benchmarks` executable in Release and run the selected benchmarks, writing the results there. Running the `benchmarks` program directly only prints to the screen. They never commit or push; review and commit the results yourself:
+
+Build in Release, then run the program. The results are printed on the screen:
 
 ```bash
-./scripts/run_benchmarks.sh                             # Linux: every benchmark
-./scripts/run_benchmarks.sh --lib=channels              # Linux: one benchmark
-./scripts/run_benchmarks.sh --lib=channels,pipelines    # Linux: several benchmarks
+build/gcc/bin/Release/benchmarks                             # every benchmark
+build/gcc/bin/Release/benchmarks --lib=channels              # one benchmark
+build/gcc/bin/Release/benchmarks --lib=channels,pipelines    # several benchmarks
 ```
 
-```powershell
-.\scripts\run_benchmarks.ps1                            # Windows
-.\scripts\run_benchmarks.ps1 --lib=channels
+To update a recorded result, save the output to its file:
+
+```bash
+build/gcc/bin/Release/benchmarks --lib=channels | tee benchmarks/results/linux/channels.md
 ```
 
 Available benchmarks: `channels`, `concurrent_cache`, `memory_pools`, `pipelines`.
@@ -346,30 +329,22 @@ Benchmark results are machine- and configuration-dependent. Review the machine s
 
 Channel, pipeline, concurrent cache, and logging tests are available under [`tests`](tests).
 
-The `run_tests` scripts build the tests (Debug by default, or Release with `--release`) and run all or selected suites:
+Build, then run the program:
 
 ```bash
-./scripts/run_tests.sh                             # Linux: every suite
-./scripts/run_tests.sh --lib=channels,pipelines    # Linux: selected suites
-./scripts/run_tests.sh --release                   # Linux: Release build (faster stress tests)
+build/gcc/bin/Release/tests                             # every suite
+build/gcc/bin/Release/tests --lib=channels,pipelines    # selected suites
 ```
 
-On Windows, use `.\scripts\run_tests.ps1` with the same options.
-
-Available suites: `channels`, `concurrent_cache`, `logging`, `pipelines`. The scripts exit with a non-zero code when a test fails.
-JUnit reports are written to `build/linux-gcc/test-results/` or `build\windows\test-results\`.
-
-The scripts build first. If you already built, run the `tests` program directly (see [Run](#2-run)).
+Available suites: `channels`, `concurrent_cache`, `logging`, `pipelines`. The exit code is non-zero when a test fails.
 
 Generate an HTML coverage report on Linux with GCC (needs lcov):
 
 ```bash
-cmake --workflow --preset linux-gcc-coverage
+cmake --workflow gcc-coverage
 ```
 
-This single command configures, builds, runs the tests and writes the report.
-
-Open `build/linux-gcc-coverage/coverage/html/index.html` in a browser.
+This builds and runs the tests, then writes the report. Open `build/gcc-coverage/coverage/html/index.html` in a browser.
 
 The [GitHub Actions workflow](.github/workflows/tests-and-coverage.yml) runs on pushes and pull requests to `main`, or manually. Two hosted-runner jobs configure, build, test Release and run benchmarks on Windows (MSVC) and Ubuntu 26.04 (GCC 15); only the OTEL service runs in Docker. The Linux job also generates coverage. After both jobs finish, CI combines the Windows and Linux Release JUnit results in one report and deploys successful Linux coverage reports from `main` to GitHub Pages. Benchmark results are available as platform-specific workflow artifacts. The repository's Pages source must be set to GitHub Actions.
 

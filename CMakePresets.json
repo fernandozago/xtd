@@ -5,7 +5,6 @@
     {
       "name": "base",
       "hidden": true,
-      "binaryDir": "${sourceDir}/build/${presetName}",
       "installDir": "${sourceDir}/build/install/${presetName}"
     },
     {
@@ -36,57 +35,58 @@
     },
 
     {
-      "name": "linux-gcc-debug",
+      "name": "gcc-debug",
       "displayName": "Linux - GCC - Debug",
       "inherits": "linux-base",
-      "binaryDir": "${sourceDir}/build/linux-gcc/obj/Debug",
+      "binaryDir": "${sourceDir}/build/gcc/obj/Debug",
       "cacheVariables": {
         "CMAKE_CXX_COMPILER": "g++",
         "CMAKE_BUILD_TYPE": "Debug",
-        "CMAKE_RUNTIME_OUTPUT_DIRECTORY": "${sourceDir}/build/linux-gcc/bin/Debug",
-        "XTD_TEST_RESULTS_DIR": "${sourceDir}/build/linux-gcc/test-results"
+        "CMAKE_RUNTIME_OUTPUT_DIRECTORY": "${sourceDir}/build/gcc/bin/Debug",
+        "XTD_TEST_RESULTS_DIR": "${sourceDir}/build/gcc/test-results"
       }
     },
     {
-      "name": "linux-gcc-release",
+      "name": "gcc-release",
       "displayName": "Linux - GCC - Release",
       "inherits": "linux-base",
-      "binaryDir": "${sourceDir}/build/linux-gcc/obj/Release",
+      "binaryDir": "${sourceDir}/build/gcc/obj/Release",
       "cacheVariables": {
         "CMAKE_CXX_COMPILER": "g++",
         "CMAKE_BUILD_TYPE": "Release",
-        "CMAKE_RUNTIME_OUTPUT_DIRECTORY": "${sourceDir}/build/linux-gcc/bin/Release",
-        "XTD_TEST_RESULTS_DIR": "${sourceDir}/build/linux-gcc/test-results"
+        "CMAKE_RUNTIME_OUTPUT_DIRECTORY": "${sourceDir}/build/gcc/bin/Release",
+        "XTD_TEST_RESULTS_DIR": "${sourceDir}/build/gcc/test-results"
       }
     },
     {
-      "name": "linux-clang-debug",
+      "name": "clang-debug",
       "displayName": "Linux - Clang - Debug",
       "inherits": "linux-base",
-      "binaryDir": "${sourceDir}/build/linux-clang/obj/Debug",
+      "binaryDir": "${sourceDir}/build/clang/obj/Debug",
       "cacheVariables": {
         "CMAKE_CXX_COMPILER": "clang++",
         "CMAKE_BUILD_TYPE": "Debug",
-        "CMAKE_RUNTIME_OUTPUT_DIRECTORY": "${sourceDir}/build/linux-clang/bin/Debug",
-        "XTD_TEST_RESULTS_DIR": "${sourceDir}/build/linux-clang/test-results"
+        "CMAKE_RUNTIME_OUTPUT_DIRECTORY": "${sourceDir}/build/clang/bin/Debug",
+        "XTD_TEST_RESULTS_DIR": "${sourceDir}/build/clang/test-results"
       }
     },
     {
-      "name": "linux-clang-release",
+      "name": "clang-release",
       "displayName": "Linux - Clang - Release",
       "inherits": "linux-base",
-      "binaryDir": "${sourceDir}/build/linux-clang/obj/Release",
+      "binaryDir": "${sourceDir}/build/clang/obj/Release",
       "cacheVariables": {
         "CMAKE_CXX_COMPILER": "clang++",
         "CMAKE_BUILD_TYPE": "Release",
-        "CMAKE_RUNTIME_OUTPUT_DIRECTORY": "${sourceDir}/build/linux-clang/bin/Release",
-        "XTD_TEST_RESULTS_DIR": "${sourceDir}/build/linux-clang/test-results"
+        "CMAKE_RUNTIME_OUTPUT_DIRECTORY": "${sourceDir}/build/clang/bin/Release",
+        "XTD_TEST_RESULTS_DIR": "${sourceDir}/build/clang/test-results"
       }
     },
     {
-      "name": "linux-gcc-coverage",
-      "displayName": "Linux - GCC - Coverage",
+      "name": "gcc-coverage",
+      "displayName": "Linux - GCC - Coverage report",
       "inherits": "linux-base",
+      "binaryDir": "${sourceDir}/build/gcc-coverage",
       "cacheVariables": {
         "CMAKE_CXX_COMPILER": "g++",
         "CMAKE_BUILD_TYPE": "Debug",
@@ -96,27 +96,37 @@
       }
     },
     {
-      "name": "windows-msvc-debug",
-      "displayName": "Windows x64 - MSVC - Debug (also the clangd database)",
+      "name": "msvc-debug",
+      "displayName": "Windows x64 - MSVC - Debug",
       "inherits": "windows-base",
-      "cacheVariables": { "CMAKE_BUILD_TYPE": "Debug" }
+      "binaryDir": "${sourceDir}/build/msvc/obj/Debug",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Debug",
+        "CMAKE_RUNTIME_OUTPUT_DIRECTORY": "${sourceDir}/build/msvc/bin/Debug",
+        "XTD_TEST_RESULTS_DIR": "${sourceDir}/build/msvc/test-results"
+      }
     },
     {
-      "name": "windows-msvc-release",
+      "name": "msvc-release",
       "displayName": "Windows x64 - MSVC - Release",
       "inherits": "windows-base",
-      "cacheVariables": { "CMAKE_BUILD_TYPE": "Release" }
+      "binaryDir": "${sourceDir}/build/msvc/obj/Release",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Release",
+        "CMAKE_RUNTIME_OUTPUT_DIRECTORY": "${sourceDir}/build/msvc/bin/Release",
+        "XTD_TEST_RESULTS_DIR": "${sourceDir}/build/msvc/test-results"
+      }
     }
   ],
 
   "buildPresets": [
-    { "name": "linux-gcc-debug",      "configurePreset": "linux-gcc-debug" },
-    { "name": "linux-gcc-release",    "configurePreset": "linux-gcc-release" },
-    { "name": "linux-clang-debug",    "configurePreset": "linux-clang-debug" },
-    { "name": "linux-clang-release",  "configurePreset": "linux-clang-release" },
-    { "name": "linux-gcc-coverage",   "configurePreset": "linux-gcc-coverage", "targets": [ "coverage" ] },
-    { "name": "windows-msvc-debug",   "configurePreset": "windows-msvc-debug" },
-    { "name": "windows-msvc-release", "configurePreset": "windows-msvc-release" }
+    { "name": "gcc-debug", "configurePreset": "gcc-debug", "jobs": 8 },
+    { "name": "gcc-release", "configurePreset": "gcc-release", "jobs": 8 },
+    { "name": "clang-debug", "configurePreset": "clang-debug", "jobs": 8 },
+    { "name": "clang-release", "configurePreset": "clang-release", "jobs": 8 },
+    { "name": "gcc-coverage", "configurePreset": "gcc-coverage", "jobs": 8, "targets": [ "coverage" ] },
+    { "name": "msvc-debug", "configurePreset": "msvc-debug", "jobs": 8 },
+    { "name": "msvc-release", "configurePreset": "msvc-release", "jobs": 8 }
   ],
 
   "testPresets": [
@@ -126,22 +136,63 @@
       "output": { "outputOnFailure": true },
       "execution": { "noTestsAction": "error", "stopOnFailure": false }
     },
-    { "name": "linux-gcc-debug",      "inherits": "test-base", "configurePreset": "linux-gcc-debug" },
-    { "name": "linux-gcc-release",    "inherits": "test-base", "configurePreset": "linux-gcc-release" },
-    { "name": "linux-clang-debug",    "inherits": "test-base", "configurePreset": "linux-clang-debug" },
-    { "name": "linux-clang-release",  "inherits": "test-base", "configurePreset": "linux-clang-release" },
-    { "name": "linux-gcc-coverage",   "inherits": "test-base", "configurePreset": "linux-gcc-coverage" },
-    { "name": "windows-msvc-debug",   "inherits": "test-base", "configurePreset": "windows-msvc-debug" },
-    { "name": "windows-msvc-release", "inherits": "test-base", "configurePreset": "windows-msvc-release" }
+    { "name": "gcc-debug", "inherits": "test-base", "configurePreset": "gcc-debug" },
+    { "name": "gcc-release", "inherits": "test-base", "configurePreset": "gcc-release" },
+    { "name": "clang-debug", "inherits": "test-base", "configurePreset": "clang-debug" },
+    { "name": "clang-release", "inherits": "test-base", "configurePreset": "clang-release" },
+    { "name": "gcc-coverage", "inherits": "test-base", "configurePreset": "gcc-coverage" },
+    { "name": "msvc-debug", "inherits": "test-base", "configurePreset": "msvc-debug" },
+    { "name": "msvc-release", "inherits": "test-base", "configurePreset": "msvc-release" }
   ],
 
   "workflowPresets": [
     {
-      "name": "linux-gcc-coverage",
-      "displayName": "Linux - GCC - Coverage report",
+      "name": "gcc-debug",
       "steps": [
-        { "type": "configure", "name": "linux-gcc-coverage" },
-        { "type": "build", "name": "linux-gcc-coverage" }
+        { "type": "configure", "name": "gcc-debug" },
+        { "type": "build", "name": "gcc-debug" }
+      ]
+    },
+    {
+      "name": "gcc-release",
+      "steps": [
+        { "type": "configure", "name": "gcc-release" },
+        { "type": "build", "name": "gcc-release" }
+      ]
+    },
+    {
+      "name": "clang-debug",
+      "steps": [
+        { "type": "configure", "name": "clang-debug" },
+        { "type": "build", "name": "clang-debug" }
+      ]
+    },
+    {
+      "name": "clang-release",
+      "steps": [
+        { "type": "configure", "name": "clang-release" },
+        { "type": "build", "name": "clang-release" }
+      ]
+    },
+    {
+      "name": "gcc-coverage",
+      "steps": [
+        { "type": "configure", "name": "gcc-coverage" },
+        { "type": "build", "name": "gcc-coverage" }
+      ]
+    },
+    {
+      "name": "msvc-debug",
+      "steps": [
+        { "type": "configure", "name": "msvc-debug" },
+        { "type": "build", "name": "msvc-debug" }
+      ]
+    },
+    {
+      "name": "msvc-release",
+      "steps": [
+        { "type": "configure", "name": "msvc-release" },
+        { "type": "build", "name": "msvc-release" }
       ]
     }
   ]

@@ -1,9 +1,6 @@
 # -----------------------------------------------------------------------------
 # Benchmarks (nanobench): one executable, benchmarks.
 # Each benchmarks/<name>.cpp exposes int run_<name>_benchmark(), listed in main.cpp.
-#
-# scripts/run_benchmarks.sh and .ps1 build in Release and write one result file
-# per benchmark. They never commit or push.
 # -----------------------------------------------------------------------------
 file(GLOB XTD_BENCHMARK_SOURCES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/*.cpp")
 

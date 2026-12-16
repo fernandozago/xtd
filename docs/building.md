@@ -7,7 +7,7 @@ building the tests, samples and benchmarks.
 | Platform | Open / build with | Output |
 |---|---|---|
 | Windows | `xtd.slnx` (Visual Studio) | `build\windows\` |
-| Linux | CMake presets + GNU Make | `build/linux-<compiler>/` |
+| Linux | CMake presets + GNU Make | `build/<gcc\|clang>/` |
 
 ## Project layout
 
@@ -20,7 +20,6 @@ tests/               Unit tests (Catch2); tests/<suite>.cpp, one executable
 benchmarks/          Benchmarks (nanobench) and recorded results
 samples/             One folder and one executable per sample
 third_party/         Bundled Catch2 and nanobench
-scripts/             Build, test and benchmark scripts
 msbuild/             Property sheets shared by the Visual Studio projects
 cmake/               CMake modules
 docs/                This guide and the API references
@@ -43,17 +42,7 @@ whichever toolset the installed version provides.
 2. Choose Debug or Release and build (Ctrl+Shift+B).
 3. Right-click `tests`, `benchmarks` or a sample > **Set as Startup Project** > F5.
 
-From any PowerShell terminal:
-
-```powershell
-.\scripts\build.ps1                    # whole solution, Debug
-.\scripts\build.ps1 --release          # whole solution, Release
-.\scripts\build.ps1 chat --release     # one project
-.\build\windows\bin\Release\chat.exe
-```
-
-If Windows blocks the scripts, allow local ones once:
-`Set-ExecutionPolicy -Scope CurrentUser RemoteSigned`.
+Programs go to `build\windows\bin\<Debug|Release>\`.
 
 ## Linux (GCC or Clang)
 
@@ -61,47 +50,44 @@ Requirements: CMake 3.25+, GNU Make and GCC 14+ or Clang 18+ (with libstdc++ 14+
 libcurl is optional.
 
 ```bash
-cmake --preset linux-gcc-release            # first time only: create the build folder
-cmake --build --preset linux-gcc-release    # build everything
-build/linux-gcc/bin/Release/tests           # run any program
-build/linux-gcc/bin/Release/chat 9090
+cmake --workflow gcc-release         # build everything
+build/gcc/bin/Release/tests          # run any program
+build/gcc/bin/Release/chat 9090
 ```
 
-Presets: `linux-gcc-debug`, `linux-gcc-release`, `linux-clang-debug`,
-`linux-clang-release`, `linux-gcc-coverage`.
+Names: `gcc-debug`, `gcc-release`, `clang-debug`, `clang-release`, `gcc-coverage`.
 
-Both platforms use the same output folders:
+Both platforms use the same folder structure:
 
 | | Windows | Linux |
 |---|---|---|
-| Programs | `build\windows\bin\<Debug\|Release>\` | `build/linux-<compiler>/bin/<Debug\|Release>/` |
-| Intermediate files | `build\windows\obj\` | `build/linux-<compiler>/obj/<Debug\|Release>/` |
-| JUnit reports | `build\windows\test-results\` | `build/linux-<compiler>/test-results/` |
+| Programs | `build\windows\bin\<Debug\|Release>\` | `build/<gcc\|clang>/bin/<Debug\|Release>/` |
+| Intermediate files | `build\windows\obj\` | `build/<gcc\|clang>/obj/<Debug\|Release>/` |
 
-The coverage preset keeps everything in `build/linux-gcc-coverage/`.
+The coverage preset keeps everything in `build/gcc-coverage/`.
 
-To change an option or use a specific compiler version, pass it when creating the build
-folder. Changing the compiler needs a fresh folder:
+A workflow runs two CMake steps: configure and build. To change an option or use a specific
+compiler version, run them yourself. Changing the compiler needs a fresh build folder:
 
 ```bash
-cmake --preset linux-gcc-release -DCMAKE_CXX_COMPILER=g++-14
-cmake --build --preset linux-gcc-release
+cmake --preset gcc-release -DCMAKE_CXX_COMPILER=g++-14
+cmake --build --preset gcc-release
 ```
 
 ## Tests
 
+Run the `tests` program. It accepts `--lib` and any Catch2 option:
+
 ```bash
-./scripts/run_tests.sh                             # every suite, Debug
-./scripts/run_tests.sh --lib=channels,pipelines    # selected suites
-./scripts/run_tests.sh --release                   # Release
+build/gcc/bin/Release/tests
+build/gcc/bin/Release/tests --lib=channels,pipelines
+build/gcc/bin/Release/tests --lib=pipelines --durations yes
 ```
 
-On Windows use `.\scripts\run_tests.ps1` with the same options. The suites are
-`channels`, `concurrent_cache`, `logging` and `pipelines`. JUnit reports go to
-`build/linux-<compiler>/test-results/` or `build\windows\test-results\`.
+The suites are `channels`, `concurrent_cache`, `logging` and `pipelines`.
 
-The executable can also be run directly, with any Catch2 option:
-`tests --lib=pipelines --durations yes`.
+`ctest --preset gcc-release` runs the same suites, checks that the Visual Studio projects are
+up to date, and writes JUnit reports to `build/gcc/test-results/`.
 
 The OpenTelemetry sink test tries to reach the CI collector. Locally the
 connection fails in a controlled way and the test still passes.
@@ -109,23 +95,25 @@ connection fails in a controlled way and the test still passes.
 ### Coverage (Linux, GCC, lcov)
 
 ```bash
-cmake --workflow --preset linux-gcc-coverage
+cmake --workflow gcc-coverage
 ```
 
-This single command configures, builds, runs the tests and writes the report.
-
-The report is written to `build/linux-gcc-coverage/coverage/html/index.html`.
+This builds and runs the tests, then writes the report to
+`build/gcc-coverage/coverage/html/index.html`.
 
 ## Benchmarks
 
 ```bash
-./scripts/run_benchmarks.sh                             # every benchmark
-./scripts/run_benchmarks.sh --lib=channels,pipelines    # selected benchmarks
+build/gcc/bin/Release/benchmarks                             # every benchmark
+build/gcc/bin/Release/benchmarks --lib=channels,pipelines    # selected benchmarks
+build/gcc/bin/Release/benchmarks --list                      # names
 ```
 
-On Windows use `.\scripts\run_benchmarks.ps1`. The benchmarks are `channels`,
-`concurrent_cache`, `memory_pools` and `pipelines`. Results are written to
-`benchmarks/results/<linux|windows>/<name>.md`; the scripts never commit or push.
+The results are printed on the screen. To update a recorded one, save the output:
+
+```bash
+build/gcc/bin/Release/benchmarks --lib=channels | tee benchmarks/results/linux/channels.md
+```
 
 ## Adding files
 
@@ -155,7 +143,7 @@ target_link_libraries(my_app PRIVATE xtd::xtd)
 ```
 
 For `find_package`, install first with
-`cmake --install build/linux-gcc/obj/Release --prefix /opt/xtd` and set
+`cmake --install build/gcc/obj/Release --prefix /opt/xtd` and set
 `CMAKE_PREFIX_PATH=/opt/xtd`.
 
 **Visual Studio**: import the property sheet in your `.vcxproj`. It sets the
@@ -203,9 +191,8 @@ Not needed for development, but supported for consumers and for clangd. Open the
 `cl.exe` on the PATH. Configuring also writes the `compile_commands.json` clangd uses:
 
 ```bat
-cmake --preset windows-msvc-debug
-cmake --build --preset windows-msvc-debug
-build\windows-msvc-debug\bin\tests.exe
+cmake --workflow msvc-debug
+build\msvc\bin\Debug\tests.exe
 ```
 
 ## Troubleshooting

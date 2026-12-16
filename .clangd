@@ -1,5 +1,5 @@
 # clangd uses the compile commands exported by CMake (CMAKE_EXPORT_COMPILE_COMMANDS).
 # Configure the preset once, from the "x64 Native Tools Command Prompt for VS", so the
-# database exists:  cmake --preset windows-msvc-debug
+# database exists:  cmake --workflow msvc-debug
 CompileFlags:
-  CompilationDatabase: build/windows-msvc-debug
+  CompilationDatabase: build/msvc/obj/Debug
