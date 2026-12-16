@@ -62,7 +62,7 @@ libcurl is optional.
 
 ```bash
 cmake --preset linux-gcc-release
-cmake --build --preset linux-gcc-release -j "$(nproc)"
+cmake --build --preset linux-gcc-release
 ctest --preset linux-gcc-release
 build/linux-gcc/bin/Release/chat 9090
 ```
@@ -105,7 +105,7 @@ connection fails in a controlled way and the test still passes.
 
 ```bash
 cmake --preset linux-gcc-coverage
-cmake --build --preset linux-gcc-coverage -j "$(nproc)"
+cmake --build --preset linux-gcc-coverage
 cmake --build --preset linux-gcc-coverage --target coverage
 ```
 

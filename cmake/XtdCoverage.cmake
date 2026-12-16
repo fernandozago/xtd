@@ -2,7 +2,7 @@
 # `coverage` target (GCC + lcov/genhtml)
 #
 #   cmake --preset linux-gcc-coverage
-#   cmake --build --preset linux-gcc-coverage -j "$(nproc)"
+#   cmake --build --preset linux-gcc-coverage
 #   cmake --build --preset linux-gcc-coverage --target coverage
 #
 # Runs the whole test suite, captures gcov data and writes an HTML report for

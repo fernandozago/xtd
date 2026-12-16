@@ -136,17 +136,17 @@ A **preset** is a ready-made configuration, which picks the compiler and Debug o
 #### 2. Build
 
 ```bash
-cmake --build --preset linux-gcc-release -j "$(nproc)"
+cmake --build --preset linux-gcc-release
 ```
 
-`-j "$(nproc)"` uses every CPU core. After changing the code, run only this step again;
-it recompiles just what changed.
+After changing the code, run only this step again; it recompiles just what changed.
+To compile several files at once, add `-j <jobs>`, for example `-j 8`.
 
 To build a single program, add `--target` with its name: `tests`, `benchmarks`, `channels`,
 `chat`, `pipelines` or `stdin`.
 
 ```bash
-cmake --build --preset linux-gcc-release -j "$(nproc)" --target chat
+cmake --build --preset linux-gcc-release --target chat
 ```
 
 #### 3. Run
@@ -178,7 +178,7 @@ Use the `linux-gcc-debug` preset in the same commands:
 
 ```bash
 cmake --preset linux-gcc-debug
-cmake --build --preset linux-gcc-debug -j "$(nproc)"
+cmake --build --preset linux-gcc-debug
 gdb build/linux-gcc/bin/Debug/tests
 ```
 
@@ -393,7 +393,7 @@ Generate an HTML coverage report on Linux with GCC (needs lcov):
 
 ```bash
 cmake --preset linux-gcc-coverage
-cmake --build --preset linux-gcc-coverage -j "$(nproc)"
+cmake --build --preset linux-gcc-coverage
 cmake --build --preset linux-gcc-coverage --target coverage
 ```
 
