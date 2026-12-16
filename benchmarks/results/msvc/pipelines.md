@@ -6,18 +6,18 @@ Machine Spec:
 
 |              μs/MB |                MB/s |    err% |     total | xtd::pipeline throughput
 |--------------------:|--------------------:|--------:|----------:|:-------------------------
-|              188.48 |            5,305.52 |    1.0% |      6.70 | `1 KB writes`
-|              112.07 |            8,923.00 |    1.2% |      6.86 | `2 KB writes`
-|               67.34 |           14,851.10 |    0.4% |      6.90 | `4 KB writes`
-|               54.65 |           18,297.34 |    0.8% |      6.95 | `8 KB writes`
-|               46.22 |           21,634.78 |    1.4% |      6.92 | `16 KB writes`
-|               44.74 |           22,348.93 |    0.6% |      6.88 | `32 KB writes`
+|              174.78 |            5,721.44 |    1.0% |      6.82 | `1 KB writes`
+|              105.44 |            9,484.31 |    1.0% |      6.85 | `2 KB writes`
+|               65.39 |           15,292.09 |    0.8% |      6.86 | `4 KB writes`
+|               56.21 |           17,791.90 |    1.2% |      6.95 | `8 KB writes`
+|               48.69 |           20,538.18 |    3.0% |      7.03 | `16 KB writes`
+|               44.00 |           22,728.02 |    0.5% |      6.85 | `32 KB writes`
 
 |   Total Transferred | xtd::pipeline throughput 
 |--------------------:|:-------------------------
-|            34.72 GB | `1 KB writes`
-|            59.75 GB | `2 KB writes`
-|           100.19 GB | `4 KB writes`
-|           123.78 GB | `8 KB writes`
-|           147.15 GB | `16 KB writes`
-|           152.72 GB | `32 KB writes`
+|            38.13 GB | `1 KB writes`
+|            63.06 GB | `2 KB writes`
+|           102.81 GB | `4 KB writes`
+|           121.42 GB | `8 KB writes`
+|           146.33 GB | `16 KB writes`
+|           155.19 GB | `32 KB writes`
