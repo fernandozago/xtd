@@ -55,8 +55,9 @@ build/gcc/bin/Release/tests          # run any program
 build/gcc/bin/Release/chat 9090
 ```
 
-Names: `gcc-debug`, `gcc-release`, `clang-debug`, `clang-release`. Two more build and run in one go:
-`gcc-tests-run` (every test) and `gcc-coverage-run` (tests and coverage report).
+Names: `gcc-debug`, `gcc-release`, `clang-debug`, `clang-release`. These build and run in one go:
+`gcc-tests-run` and `clang-tests-run` (every test), and `gcc-coverage-run` (tests and
+coverage report).
 
 Both platforms use the same folder structure:
 
@@ -78,12 +79,13 @@ cmake --build --preset gcc-release
 ## Tests
 
 ```bash
-cmake --workflow gcc-tests-run
+cmake --workflow gcc-tests-run      # or clang-tests-run
 ```
 
-This builds and runs every test in Release, using the same build folder as `gcc-release`.
+This builds and runs every test in Release, using the same build folder as `gcc-release`
+(or `clang-release`).
 It also checks that the Visual Studio projects are up to date, and writes JUnit reports to
-`build/gcc/test-results/`.
+`build/<gcc|clang>/test-results/`.
 
 To choose what runs, build and call the `tests` program directly. It accepts `--lib` and any Catch2 option:
 

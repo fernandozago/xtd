@@ -125,6 +125,7 @@
     { "name": "clang-debug", "configurePreset": "clang-debug", "jobs": 8 },
     { "name": "clang-release", "configurePreset": "clang-release", "jobs": 8 },
     { "name": "gcc-tests", "configurePreset": "gcc-release", "jobs": 8, "targets": [ "tests" ] },
+    { "name": "clang-tests", "configurePreset": "clang-release", "jobs": 8, "targets": [ "tests" ] },
     { "name": "gcc-coverage", "configurePreset": "gcc-coverage", "jobs": 8, "targets": [ "coverage" ] },
     { "name": "msvc-debug", "configurePreset": "msvc-debug", "jobs": 8 },
     { "name": "msvc-release", "configurePreset": "msvc-release", "jobs": 8 }
@@ -181,6 +182,14 @@
         { "type": "configure", "name": "gcc-release" },
         { "type": "build", "name": "gcc-tests" },
         { "type": "test", "name": "gcc-release" }
+      ]
+    },
+    {
+      "name": "clang-tests-run",
+      "steps": [
+        { "type": "configure", "name": "clang-release" },
+        { "type": "build", "name": "clang-tests" },
+        { "type": "test", "name": "clang-release" }
       ]
     },
     {

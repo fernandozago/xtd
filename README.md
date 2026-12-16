@@ -329,7 +329,7 @@ Channel, pipeline, concurrent cache, and logging tests are available under [`tes
 Build and run every test on Linux:
 
 ```bash
-cmake --workflow gcc-tests-run
+cmake --workflow gcc-tests-run      # or clang-tests-run
 ```
 
 To run only some suites, build and call the program directly:
