@@ -56,8 +56,8 @@ build/gcc/bin/Release/chat 9090
 ```
 
 Names: `gcc-debug`, `gcc-release`, `clang-debug`, `clang-release`. These build and run in one go:
-`gcc-tests-run` and `clang-tests-run` (every test), and `gcc-coverage-run` (tests and
-coverage report).
+`gcc-tests-run` and `clang-tests-run` (every test), `gcc-coverage-run` and
+`clang-coverage-run` (tests and coverage report).
 
 Both platforms use the same folder structure:
 
@@ -66,7 +66,7 @@ Both platforms use the same folder structure:
 | Programs | `build\windows\bin\<Debug\|Release>\` | `build/<gcc\|clang>/bin/<Debug\|Release>/` |
 | Intermediate files | `build\windows\obj\` | `build/<gcc\|clang>/obj/<Debug\|Release>/` |
 
-The coverage preset keeps everything in `build/gcc-coverage/`.
+The coverage presets keep everything in `build/<gcc|clang>-coverage/`.
 
 A workflow runs two CMake steps: configure and build. To change an option or use a specific
 compiler version, run them yourself. Changing the compiler needs a fresh build folder:
@@ -101,14 +101,18 @@ or a Catch2 filter such as `"[pipeline]"`, not both.
 The OpenTelemetry sink test tries to reach the CI collector. Locally the
 connection fails in a controlled way and the test still passes.
 
-### Coverage (Linux, GCC, lcov)
+### Coverage (Linux, lcov)
 
 ```bash
-cmake --workflow gcc-coverage-run
+cmake --workflow gcc-coverage-run    # or clang-coverage-run
 ```
 
 This builds and runs the tests, then writes the report to
-`build/gcc-coverage/coverage/html/index.html`.
+`build/<gcc|clang>-coverage/coverage/html/index.html`.
+
+The Clang report also needs the `llvm` package. Its branch percentage is much lower than
+GCC's because the two compilers count branches differently: compare reports from the same
+compiler only.
 
 ## Benchmarks
 
@@ -201,6 +205,8 @@ Not needed for development, but supported for consumers and for clangd. Open the
 cmake --workflow msvc-debug
 build\msvc\bin\Debug\tests.exe
 ```
+
+`cmake --workflow msvc-tests-run` builds and runs every test in Release.
 
 ## Troubleshooting
 

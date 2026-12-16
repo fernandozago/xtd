@@ -1,7 +1,8 @@
 # -----------------------------------------------------------------------------
-# `coverage` target (GCC + lcov/genhtml)
+# `coverage` target (GCC or Clang, with lcov/genhtml)
 #
 #   cmake --workflow gcc-coverage-run
+#   cmake --workflow clang-coverage-run
 #
 # Builds and runs the whole test suite, captures gcov data and writes an HTML report for
 # the library headers (include/xtd) to <build>/coverage/html/index.html.
@@ -13,26 +14,35 @@ function(xtd_add_coverage_target)
         return()
     endif()
 
-    if(NOT CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
-        message(WARNING "The 'coverage' report target requires GCC (gcov + lcov); it is not created for ${CMAKE_CXX_COMPILER_ID}.")
+    if(NOT CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
+        message(WARNING "The 'coverage' report target requires GCC or Clang; it is not created for ${CMAKE_CXX_COMPILER_ID}.")
         return()
     endif()
 
     find_program(XTD_LCOV lcov)
     find_program(XTD_GENHTML genhtml)
 
-    # Use the gcov that belongs to the active compiler (e.g. gcov-15 for g++-15).
+    # Use the tool that belongs to the active compiler (e.g. gcov-15 for g++-15): other
+    # versions may not read its data. Clang's equivalent of gcov is "llvm-cov gcov".
+    if(CMAKE_CXX_COMPILER_ID MATCHES "Clang")
+        set(gcov_program llvm-cov)
+        # It writes nothing for files without code of their own (tests/header_check).
+        set(gcov_arguments --gcov-tool gcov --ignore-errors empty)
+    else()
+        set(gcov_program gcov)
+        set(gcov_arguments)
+    endif()
     execute_process(
-        COMMAND "${CMAKE_CXX_COMPILER}" -print-prog-name=gcov
+        COMMAND "${CMAKE_CXX_COMPILER}" -print-prog-name=${gcov_program}
         OUTPUT_VARIABLE gcov_name
         OUTPUT_STRIP_TRAILING_WHITESPACE
         ERROR_QUIET
     )
-    find_program(XTD_GCOV NAMES "${gcov_name}" gcov)
+    find_program(XTD_GCOV NAMES "${gcov_name}" ${gcov_program})
 
     if(NOT XTD_LCOV OR NOT XTD_GENHTML OR NOT XTD_GCOV)
-        message(WARNING "lcov, genhtml or gcov not found; the 'coverage' target is not available. "
-                        "Install lcov (e.g. sudo apt install lcov).")
+        message(WARNING "lcov, genhtml or ${gcov_program} not found; the 'coverage' target is not available. "
+                        "Install them (e.g. sudo apt install lcov, plus llvm for Clang).")
         return()
     endif()
 
@@ -59,7 +69,7 @@ function(xtd_add_coverage_target)
             --directory "${PROJECT_BINARY_DIR}"
             --base-directory "${PROJECT_SOURCE_DIR}"
             --no-external
-            --gcov-tool "${XTD_GCOV}"
+            --gcov-tool "${XTD_GCOV}" ${gcov_arguments}
             ${lcov_common}
             --output-file "${raw_info}"
 

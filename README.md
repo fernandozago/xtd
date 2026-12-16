@@ -105,7 +105,7 @@ programs that use it (tests, samples and benchmarks).
 | **Compiler** (C++23) | GCC 14+ or Clang 18+ (with libstdc++ 14+) | Visual Studio 2026, **Desktop development with C++** workload |
 | **Build tools** | CMake 3.25+ and GNU Make | Included in Visual Studio |
 | **libcurl** (optional) | Development package; lets the OpenTelemetry log sink use `https` | Only with the CMake build |
-| **lcov** (optional) | Only for the coverage report | Not used |
+| **lcov** (optional) | Only for the coverage reports; the Clang one also needs `llvm` | Not used |
 
 Without libcurl, the OpenTelemetry sink uses plain sockets (`http` only). Catch2 (tests) and
 nanobench (benchmarks) are already in [`third_party`](third_party).
@@ -195,6 +195,7 @@ build\msvc\bin\Release\tests.exe
 ```
 
 For a Debug build, use `msvc-debug`; its programs go to `build\msvc\bin\Debug\`.
+To build and run every test in one go, use `cmake --workflow msvc-tests-run`.
 
 ### Use xtd in your own project
 
@@ -341,15 +342,23 @@ build/gcc/bin/Release/tests --lib=channels,pipelines
 
 Available suites: `channels`, `concurrent_cache`, `logging`, `pipelines`. The exit code is non-zero when a test fails.
 
-Generate an HTML coverage report on Linux with GCC (needs lcov):
+Generate an HTML coverage report on Linux (needs lcov):
 
 ```bash
-cmake --workflow gcc-coverage-run
+cmake --workflow gcc-coverage-run    # or clang-coverage-run
 ```
 
-This builds and runs the tests, then writes the report. Open `build/gcc-coverage/coverage/html/index.html` in a browser.
+This builds and runs the tests, then writes the report. Open `build/gcc-coverage/coverage/html/index.html` in a browser (`build/clang-coverage/...` for Clang).
 
-The [GitHub Actions workflow](.github/workflows/tests-and-coverage.yml) runs on pushes and pull requests to `main`, or manually. Two hosted-runner jobs configure, build, test Release and run benchmarks on Windows (MSVC) and Ubuntu 26.04 (GCC 15); only the OTEL service runs in Docker. The Linux job also generates coverage. After both jobs finish, CI combines the Windows and Linux Release JUnit results in one report and deploys successful Linux coverage reports from `main` to GitHub Pages. Benchmark results are available as platform-specific workflow artifacts. The repository's Pages source must be set to GitHub Actions.
+The [GitHub Actions workflow](.github/workflows/tests-and-coverage.yml) runs on pushes and pull requests to `main`, or manually. It has one job per compiler, and each one builds everything and runs every test in Release:
+
+| Job | Runs on | Commands |
+|---|---|---|
+| **Build msvc** | Windows Server 2025 | `msvc-release`, `msvc-tests-run` |
+| **Build clang** | Ubuntu 26.04 | `clang-release`, `clang-tests-run` |
+| **Build gcc** | Ubuntu 26.04 | `gcc-release`, `gcc-tests-run`, `gcc-coverage-run` |
+
+CI then publishes the test results of the three compilers in one report and, on `main`, deploys the GCC coverage report to GitHub Pages. The repository's Pages source must be set to GitHub Actions.
 
 ## Project TODO
 
@@ -426,7 +435,7 @@ Suggested next step: run the existing tests under sanitizers before expanding th
 
 * [x] Channel unit tests.
 * [x] Pipeline unit tests.
-* [x] GCC 15 CI for tests and benchmarks.
+* [x] GCC, Clang and MSVC CI for the tests.
 * [ ] Increase unit-test coverage for edge cases and failure paths.
 * [ ] Add deterministic concurrency stress tests.
 * [ ] Add fuzz testing for segmented parsing and position validation.

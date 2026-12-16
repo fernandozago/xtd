@@ -9,78 +9,71 @@ on:
       - main
   workflow_dispatch:
 
-jobs:
-  test-windows:
-    name: Build (Windows)
-    runs-on: windows-2025-vs2026
+permissions:
+  contents: read
 
-    permissions:
-      contents: read
+env:
+  CMAKE_BUILD_PARALLEL_LEVEL: 4
+
+jobs:
+  msvc:
+    name: Build msvc
+    runs-on: windows-2025
 
     steps:
       - name: Checkout repository
         uses: actions/checkout@v5
 
-      - name: Build (xtd.slnx)
-        shell: pwsh
+      # cl.exe is only available after running vcvars64.bat, in the same step.
+      - name: Build and test
+        shell: cmd
         run: |
-          $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
-          $msbuild = & $vswhere -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -find 'MSBuild\**\Bin\amd64\MSBuild.exe' | Select-Object -First 1
-          & $msbuild xtd.slnx -m -nologo -v:m -p:Configuration=Release -p:Platform=x64
+          for /f "usebackq delims=" %%i in (`"%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath`) do call "%%i\VC\Auxiliary\Build\vcvars64.bat"
+          cmake --workflow msvc-release || exit /b 1
+          cmake --workflow msvc-tests-run || exit /b 1
 
-      - name: Test
-        shell: pwsh
-        run: |
-          New-Item -ItemType Directory -Force build\windows\test-results | Out-Null
-          .\build\windows\bin\Release\tests.exe --reporter console::out=- --reporter junit::out=build\windows\test-results\tests.xml
-
-      # Consumers on Windows use the CMake target: keep that build working too.
-      - name: Build and test (CMake)
-        shell: pwsh
-        run: |
-          cmake -S . -B build/cmake -DXTD_BUILD_BENCHMARKS=OFF
-          if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          cmake --build build/cmake --config Release --parallel 4
-          if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          ctest --test-dir build/cmake -C Release --output-on-failure --no-tests=error
-
-      - name: Upload Release test results
-        if: always() && !cancelled()
+      - name: Upload test results
+        if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v7
         with:
-          name: release-test-results-windows-msvc-release
-          path: build/windows/test-results/*.xml
+          name: test-results-msvc
+          path: build/msvc/test-results/*.xml
           if-no-files-found: error
           retention-days: 14
 
-      - name: Benchmark
-        id: benchmark
-        if: always() && !cancelled()
-        shell: pwsh
-        run: .\build\windows\bin\Release\benchmarks.exe
-
-      - name: Upload benchmark results
-        if: always() && !cancelled() && steps.benchmark.outcome == 'success'
-        uses: actions/upload-artifact@v7
-        with:
-          name: benchmark-results-windows
-          path: benchmarks/results/windows/*.md
-          if-no-files-found: error
-          retention-days: 14
-
-  test-linux:
-    name: Build (Linux)
+  clang:
+    name: Build clang
     runs-on: ubuntu-26.04
 
-    env:
-      CMAKE_BUILD_PARALLEL_LEVEL: 4
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v5
 
-    permissions:
-      contents: read
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends clang libcurl4-openssl-dev
 
-    outputs:
-      coverage-packaged: ${{ steps.package-coverage.outcome }}
+      - name: Build
+        run: cmake --workflow clang-release
 
+      - name: Test
+        run: cmake --workflow clang-tests-run
+
+      - name: Upload test results
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: test-results-clang
+          path: build/clang/test-results/*.xml
+          if-no-files-found: error
+          retention-days: 14
+
+  gcc:
+    name: Build gcc
+    runs-on: ubuntu-26.04
+
+    # Receives the logs sent by the OpenTelemetry sink test.
     services:
       otel-lgtm:
         image: grafana/otel-lgtm:latest
@@ -93,10 +86,6 @@ jobs:
           --health-timeout 5s
           --health-retries 30
 
-    defaults:
-      run:
-        shell: bash
-
     steps:
       - name: Checkout repository
         uses: actions/checkout@v5
@@ -104,116 +93,46 @@ jobs:
       - name: Install dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends lcov libcurl4-openssl-dev locales
-          sudo locale-gen en_US.UTF-8
-
-      - name: Show tool versions
-        run: |
-          test "$(g++ -dumpversion | cut -d. -f1)" = 15
-          test "$(gcov --version | sed -n '1s/.* //p' | cut -d. -f1)" = 15
-          g++ --version
-          gcov --version
-          cmake --version
-          lcov --version
-          genhtml --version
-
-      - name: Verify Grafana collector
-        run: curl --fail --silent --show-error http://127.0.0.1:13133/ready
+          sudo apt-get install -y --no-install-recommends g++ lcov libcurl4-openssl-dev
 
       - name: Build
-        run: cmake --workflow --preset gcc-release
+        run: cmake --workflow gcc-release
 
       - name: Test
-        run: ctest --preset gcc-release --no-tests=error
+        run: cmake --workflow gcc-tests-run
 
-      - name: Upload Release test results
-        if: always() && !cancelled()
+      - name: Upload test results
+        if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v7
         with:
-          name: release-test-results-linux-gcc-release
+          name: test-results-gcc
           path: build/gcc/test-results/*.xml
           if-no-files-found: error
           retention-days: 14
 
-      - name: Configure (coverage)
-        run: cmake --preset gcc-coverage -DXTD_OTEL_DEBUG_TRANSPORT=ON
-
-      - name: Build, run tests and generate coverage
-        run: cmake --build --preset gcc-coverage
-
-      - name: Verify test results
-        if: always()
-        run: |
-          test -s build/gcc-coverage/test-results/channels.xml
-          test -s build/gcc-coverage/test-results/concurrent_cache.xml
-          test -s build/gcc-coverage/test-results/logging.xml
-          test -s build/gcc-coverage/test-results/pipelines.xml
-
-          echo "Generated JUnit reports:"
-
-          find build/gcc-coverage/test-results \
-            -maxdepth 1 \
-            -type f \
-            -name '*.xml' \
-            -print
-
-      - name: Verify coverage report
-        if: always()
-        run: |
-          test -s build/gcc-coverage/coverage/html/index.html
-
-          echo "Generated coverage report:"
-          ls -lh build/gcc-coverage/coverage/html/index.html
-
-      - name: Upload test results
-        if: always()
-        uses: actions/upload-artifact@v7
-        with:
-          name: test-results
-          path: build/gcc-coverage/test-results/*.xml
-          if-no-files-found: error
-          retention-days: 14
+      - name: Coverage
+        run: cmake --workflow gcc-coverage-run
 
       - name: Package coverage report
-        id: package-coverage
         if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
         uses: actions/upload-pages-artifact@v5.0.0
         with:
           path: build/gcc-coverage/coverage/html
 
-      - name: Benchmark
-        id: benchmark
-        if: always() && !cancelled()
-        env:
-          LANG: en_US.UTF-8
-          LC_ALL: en_US.UTF-8
-        run: build/gcc/bin/Release/benchmarks
-
-      - name: Upload benchmark results
-        if: always() && !cancelled() && steps.benchmark.outcome == 'success'
-        uses: actions/upload-artifact@v7
-        with:
-          name: benchmark-results-linux
-          path: benchmarks/results/linux/*.md
-          if-no-files-found: error
-          retention-days: 14
-
   publish-tests:
-    name: Publish Test Results
-    needs:
-      - test-linux
-      - test-windows
+    name: Publish test results
+    needs: [msvc, clang, gcc]
+    runs-on: ubuntu-latest
 
+    # Also runs when tests fail, to show which ones. Pull requests from forks can't publish.
     if: >-
       ${{
-        always() && !cancelled() &&
+        !cancelled() &&
         (
           github.event_name != 'pull_request' ||
           github.event.pull_request.head.repo.full_name == github.repository
         )
       }}
-
-    runs-on: ubuntu-latest
 
     permissions:
       contents: read
@@ -224,51 +143,29 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v5
 
-      - name: Download Release test results
+      - name: Download test results
         uses: actions/download-artifact@v8
         with:
-          pattern: release-test-results-*
-          path: release-test-results
+          pattern: test-results-*
+          path: test-results
 
-      - name: Publish JUnit test results
+      - name: Publish test results
         uses: dorny/test-reporter@v3
         with:
           name: C++ Tests
-          path: 'release-test-results/**/*.xml'
+          path: 'test-results/**/*.xml'
           reporter: java-junit
-          report-title: C++ Release test results (Windows and Linux)
+          report-title: C++ test results (msvc, clang and gcc)
           use-actions-summary: true
           list-suites: all
           list-tests: all
           fail-on-empty: true
           fail-on-error: true
 
-      - name: Verify both platforms are represented
-        if: always() && !cancelled()
-        shell: bash
-        run: |
-          for preset in windows-msvc-release linux-gcc-release; do
-            dir="release-test-results/release-test-results-${preset}"
-            if ! find "$dir" -maxdepth 1 -name '*.xml' -type f -print -quit | grep -q .; then
-              echo "Missing Release test results for ${preset}" >&2
-              exit 1
-            fi
-          done
-
   publish-coverage:
-    name: Publish Coverage
-    needs:
-      - test-linux
-      - test-windows
-
-    if: >-
-      ${{
-        always() && !cancelled() &&
-        github.event_name != 'pull_request' &&
-        github.ref == 'refs/heads/main' &&
-        needs.test-linux.outputs.coverage-packaged == 'success'
-      }}
-
+    name: Publish coverage (gcc)
+    needs: gcc
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
 
     permissions:

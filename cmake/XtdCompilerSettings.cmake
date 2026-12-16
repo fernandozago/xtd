@@ -56,19 +56,16 @@ function(xtd_enable_warnings target)
     endif()
 endfunction()
 
-# Coverage instrumentation (GCC: gcov, Clang: source-based coverage).
+# Coverage instrumentation, in gcov format for both GCC and Clang.
 function(xtd_enable_coverage target)
     if(NOT XTD_ENABLE_COVERAGE)
         return()
     endif()
 
-    if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
+    if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
         # The tests update coverage counters from multiple threads.
         target_compile_options(${target} PRIVATE --coverage -fprofile-update=atomic -O0 -g)
         target_link_options(${target} PRIVATE --coverage)
-    elseif(CMAKE_CXX_COMPILER_ID MATCHES "Clang" AND NOT MSVC)
-        target_compile_options(${target} PRIVATE -fprofile-instr-generate -fcoverage-mapping -O0 -g)
-        target_link_options(${target} PRIVATE -fprofile-instr-generate)
     else()
         message(WARNING "XTD_ENABLE_COVERAGE is not supported with ${CMAKE_CXX_COMPILER_ID}; ignoring.")
     endif()

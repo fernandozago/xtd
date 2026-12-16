@@ -58,7 +58,7 @@ add_test(
 )
 
 # -----------------------------------------------------------------------------
-# Coverage report (XTD_ENABLE_COVERAGE=ON, GCC): `--target coverage`
+# Coverage report (XTD_ENABLE_COVERAGE=ON, GCC or Clang): `--target coverage`
 # -----------------------------------------------------------------------------
 include(XtdCoverage)
 xtd_add_coverage_target()

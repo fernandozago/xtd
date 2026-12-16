@@ -96,6 +96,19 @@
       }
     },
     {
+      "name": "clang-coverage",
+      "displayName": "Linux - Clang - Coverage report",
+      "inherits": "linux-base",
+      "binaryDir": "${sourceDir}/build/clang-coverage",
+      "cacheVariables": {
+        "CMAKE_CXX_COMPILER": "clang++",
+        "CMAKE_BUILD_TYPE": "Debug",
+        "XTD_ENABLE_COVERAGE": "ON",
+        "XTD_BUILD_SAMPLES": "OFF",
+        "XTD_BUILD_BENCHMARKS": "OFF"
+      }
+    },
+    {
       "name": "msvc-debug",
       "displayName": "Windows x64 - MSVC - Debug",
       "inherits": "windows-base",
@@ -126,7 +139,9 @@
     { "name": "clang-release", "configurePreset": "clang-release", "jobs": 8 },
     { "name": "gcc-tests", "configurePreset": "gcc-release", "jobs": 8, "targets": [ "tests" ] },
     { "name": "clang-tests", "configurePreset": "clang-release", "jobs": 8, "targets": [ "tests" ] },
+    { "name": "msvc-tests", "configurePreset": "msvc-release", "jobs": 8, "targets": [ "tests" ] },
     { "name": "gcc-coverage", "configurePreset": "gcc-coverage", "jobs": 8, "targets": [ "coverage" ] },
+    { "name": "clang-coverage", "configurePreset": "clang-coverage", "jobs": 8, "targets": [ "coverage" ] },
     { "name": "msvc-debug", "configurePreset": "msvc-debug", "jobs": 8 },
     { "name": "msvc-release", "configurePreset": "msvc-release", "jobs": 8 }
   ],
@@ -143,6 +158,7 @@
     { "name": "clang-debug", "inherits": "test-base", "configurePreset": "clang-debug" },
     { "name": "clang-release", "inherits": "test-base", "configurePreset": "clang-release" },
     { "name": "gcc-coverage", "inherits": "test-base", "configurePreset": "gcc-coverage" },
+    { "name": "clang-coverage", "inherits": "test-base", "configurePreset": "clang-coverage" },
     { "name": "msvc-debug", "inherits": "test-base", "configurePreset": "msvc-debug" },
     { "name": "msvc-release", "inherits": "test-base", "configurePreset": "msvc-release" }
   ],
@@ -193,10 +209,25 @@
       ]
     },
     {
+      "name": "msvc-tests-run",
+      "steps": [
+        { "type": "configure", "name": "msvc-release" },
+        { "type": "build", "name": "msvc-tests" },
+        { "type": "test", "name": "msvc-release" }
+      ]
+    },
+    {
       "name": "gcc-coverage-run",
       "steps": [
         { "type": "configure", "name": "gcc-coverage" },
         { "type": "build", "name": "gcc-coverage" }
+      ]
+    },
+    {
+      "name": "clang-coverage-run",
+      "steps": [
+        { "type": "configure", "name": "clang-coverage" },
+        { "type": "build", "name": "clang-coverage" }
       ]
     },
     {
