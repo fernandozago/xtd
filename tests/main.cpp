@@ -25,18 +25,6 @@ namespace
 		suite = suite.substr(0, suite.find_first_of("/."));
 		return suite;
 	}
-
-	// Test names are matched by Catch2 as a spec: escape every special character.
-	std::string escapeSpec(const std::string& name)
-	{
-		std::string out;
-		for (const char c : name)
-		{
-			if (!std::isalnum(static_cast<unsigned char>(c)) && c != ' ' && c != '_') out += '\\';
-			out += c;
-		}
-		return out;
-	}
 }
 
 int main(int argc, char* argv[])
@@ -70,14 +58,16 @@ int main(int argc, char* argv[])
 
 	if (!requested.empty())
 	{
-		std::set<std::string> available;
-		std::vector<std::pair<std::string, std::string>> cases;
-		for (const auto& info : Catch::getRegistryHub().getTestCaseRegistry().getAllInfos())
+		if (!session.configData().testsOrTags.empty())
 		{
-			auto suite = suiteOf(info->lineInfo.file);
-			available.insert(suite);
-			cases.emplace_back(std::move(suite), info->name);
+			std::cerr << "use either --lib or a Catch2 test filter, not both\n";
+			return 2;
 		}
+
+		const auto& tests = Catch::getRegistryHub().getTestCaseRegistry().getAllInfos();
+
+		std::set<std::string> available;
+		for (const auto* test : tests) available.insert(suiteOf(test->lineInfo.file));
 
 		for (const auto& lib : requested)
 		{
@@ -88,15 +78,13 @@ int main(int argc, char* argv[])
 			return 2;
 		}
 
-		// Catch2 joins testsOrTags with spaces, so build one comma-separated (OR) spec.
-		std::string spec;
-		for (const auto& [suite, name] : cases)
+		// Hide the tests of the other suites. A test filter would work too, but Catch2 prints
+		// it, and it would have to list every test name.
+		for (auto* test : tests)
 		{
-			if (std::ranges::find(requested, suite) == requested.end()) continue;
-			if (!spec.empty()) spec += ',';
-			spec += escapeSpec(name);
+			if (std::ranges::find(requested, suiteOf(test->lineInfo.file)) == requested.end())
+				test->properties = Catch::TestCaseProperties::IsHidden;
 		}
-		session.configData().testsOrTags.push_back(std::move(spec));
 	}
 
 	return session.run();
