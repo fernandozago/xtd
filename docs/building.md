@@ -36,6 +36,7 @@ VS**, which puts CMake, Ninja and the 64-bit `cl.exe` on the PATH.
 |---|---|---|---|
 | **Build everything** | `gcc-release`, `gcc-debug` | `clang-release`, `clang-debug` | `msvc-release`, `msvc-debug` |
 | **Build and run every test** | `gcc-tests-run` | `clang-tests-run` | `msvc-tests-run` |
+| **Build and run every benchmark** | `gcc-benchmarks-run` | `clang-benchmarks-run` | `msvc-benchmarks-run` |
 | **Tests and coverage report** | `gcc-coverage-run` | `clang-coverage-run` | |
 
 Each name is a CMake workflow, for example:
@@ -108,6 +109,9 @@ count branches differently: compare reports from the same compiler only.
 
 ## Benchmarks
 
+The `*-benchmarks-run` workflows build and run every benchmark in Release. To choose what runs,
+build and call the `benchmarks` program directly:
+
 ```bash
 build/gcc/bin/Release/benchmarks                             # every benchmark
 build/gcc/bin/Release/benchmarks --lib=channels,pipelines    # selected benchmarks
@@ -116,7 +120,8 @@ build/gcc/bin/Release/benchmarks --list                      # names
 
 The results are printed on the screen and saved to
 `benchmarks/results/<linux|windows>/<name>.md`, replacing the previous ones. Debug
-builds only print them.
+builds only print them. GCC and Clang save to the same `linux` folder, so the last one to run
+wins.
 
 ## Adding files
 

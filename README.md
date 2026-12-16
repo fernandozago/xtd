@@ -147,6 +147,19 @@ cmake --workflow clang-tests-run
 cmake --workflow msvc-tests-run
 ```
 
+#### Build and run every benchmark
+
+```bash
+# Linux
+cmake --workflow gcc-benchmarks-run
+cmake --workflow clang-benchmarks-run
+
+# Windows
+cmake --workflow msvc-benchmarks-run
+```
+
+This also [saves the results](#benchmarks).
+
 #### Build, run the tests and create the coverage report
 
 ```bash
@@ -316,16 +329,17 @@ Existing pipeline and memory-pool reports may include historical results for
 allocator choices that have since been removed. Re-run the benchmarks to update them.
 Results are stored per platform in `benchmarks/results/linux/` and `benchmarks/results/windows/`.
 
-Build in Release, then run the program:
+See [Commands](#commands) to run every benchmark. To run only some, build in Release and call the
+program directly:
 
 ```bash
-build/gcc/bin/Release/benchmarks                             # every benchmark
 build/gcc/bin/Release/benchmarks --lib=channels              # one benchmark
 build/gcc/bin/Release/benchmarks --lib=channels,pipelines    # several benchmarks
 ```
 
 The results are printed on the screen and saved to `benchmarks/results/<linux|windows>/<name>.md`,
-replacing the previous ones. Debug builds only print them.
+replacing the previous ones. Debug builds only print them. GCC and Clang save to the same
+`linux` folder, so the last one to run wins.
 
 Available benchmarks: `channels`, `concurrent_cache`, `memory_pools`, `pipelines`.
 
@@ -346,15 +360,15 @@ build/gcc/bin/Release/tests --lib=channels,pipelines
 
 Available suites: `channels`, `concurrent_cache`, `logging`, `pipelines`. The exit code is non-zero when a test fails.
 
-The [GitHub Actions workflow](.github/workflows/tests-and-coverage.yml) runs on pushes and pull requests to `main`, or manually. It has one job per compiler, and each one builds everything and runs every test in Release:
+The [GitHub Actions workflow](.github/workflows/tests-and-coverage.yml) runs on pushes and pull requests to `main`, or manually. It has one job per compiler, and each one builds everything, then runs every test and benchmark in Release:
 
 | Job | Runs on | Commands |
 |---|---|---|
-| **Build msvc** | Windows Server 2025 | `msvc-release`, `msvc-tests-run` |
-| **Build clang** | Ubuntu 26.04 | `clang-release`, `clang-tests-run` |
-| **Build gcc** | Ubuntu 26.04 | `gcc-release`, `gcc-tests-run`, `gcc-coverage-run` |
+| **Build msvc** | Windows Server 2025 | `msvc-release`, `msvc-tests-run`, `msvc-benchmarks-run` |
+| **Build clang** | Ubuntu 26.04 | `clang-release`, `clang-tests-run`, `clang-benchmarks-run` |
+| **Build gcc** | Ubuntu 26.04 | `gcc-release`, `gcc-tests-run`, `gcc-benchmarks-run`, `gcc-coverage-run` |
 
-CI then publishes the test results of the three compilers in one report and, on `main`, deploys the GCC coverage report to GitHub Pages. The repository's Pages source must be set to GitHub Actions.
+CI then publishes the test results of the three compilers in one report and, on `main`, deploys the GCC coverage report to GitHub Pages. The benchmark results are only printed in the log of each job. The repository's Pages source must be set to GitHub Actions.
 
 ## Project TODO
 

@@ -140,6 +140,9 @@
     { "name": "gcc-tests", "configurePreset": "gcc-release", "jobs": 8, "targets": [ "tests" ] },
     { "name": "clang-tests", "configurePreset": "clang-release", "jobs": 8, "targets": [ "tests" ] },
     { "name": "msvc-tests", "configurePreset": "msvc-release", "jobs": 8, "targets": [ "tests" ] },
+    { "name": "gcc-benchmarks", "configurePreset": "gcc-release", "jobs": 8, "targets": [ "run_benchmarks" ] },
+    { "name": "clang-benchmarks", "configurePreset": "clang-release", "jobs": 8, "targets": [ "run_benchmarks" ] },
+    { "name": "msvc-benchmarks", "configurePreset": "msvc-release", "jobs": 8, "targets": [ "run_benchmarks" ] },
     { "name": "gcc-coverage", "configurePreset": "gcc-coverage", "jobs": 8, "targets": [ "coverage" ] },
     { "name": "clang-coverage", "configurePreset": "clang-coverage", "jobs": 8, "targets": [ "coverage" ] },
     { "name": "msvc-debug", "configurePreset": "msvc-debug", "jobs": 8 },
@@ -214,6 +217,27 @@
         { "type": "configure", "name": "msvc-release" },
         { "type": "build", "name": "msvc-tests" },
         { "type": "test", "name": "msvc-release" }
+      ]
+    },
+    {
+      "name": "gcc-benchmarks-run",
+      "steps": [
+        { "type": "configure", "name": "gcc-release" },
+        { "type": "build", "name": "gcc-benchmarks" }
+      ]
+    },
+    {
+      "name": "clang-benchmarks-run",
+      "steps": [
+        { "type": "configure", "name": "clang-release" },
+        { "type": "build", "name": "clang-benchmarks" }
+      ]
+    },
+    {
+      "name": "msvc-benchmarks-run",
+      "steps": [
+        { "type": "configure", "name": "msvc-release" },
+        { "type": "build", "name": "msvc-benchmarks" }
       ]
     },
     {

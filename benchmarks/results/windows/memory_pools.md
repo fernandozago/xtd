@@ -6,5 +6,5 @@ Machine Spec:
 
 |               ms/GB |                GB/s |    err% |     total | xtd custom allocator throughput
 |--------------------:|--------------------:|--------:|----------:|:--------------------------------
-|                1.03 |              970.13 |    0.3% |      9.90 | `data_segment_storage / allocate+deallocate(1)`
-|                1.58 |              634.49 |    0.8% |      9.90 | `data_segment_storage / deque-fifo-burst(32)`
+|                1.02 |              981.83 |    0.6% |      9.94 | `data_segment_storage / allocate+deallocate(1)`
+|                1.52 |              657.49 |    0.2% |      9.94 | `data_segment_storage / deque-fifo-burst(32)`
