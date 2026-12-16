@@ -38,11 +38,11 @@
       "name": "gcc-debug",
       "displayName": "Linux - GCC - Debug",
       "inherits": "linux-base",
-      "binaryDir": "${sourceDir}/build/gcc/obj/Debug",
+      "binaryDir": "${sourceDir}/build/gcc/debug/obj",
       "cacheVariables": {
         "CMAKE_CXX_COMPILER": "g++",
         "CMAKE_BUILD_TYPE": "Debug",
-        "CMAKE_RUNTIME_OUTPUT_DIRECTORY": "${sourceDir}/build/gcc/bin/Debug",
+        "CMAKE_RUNTIME_OUTPUT_DIRECTORY": "${sourceDir}/build/gcc/debug/bin",
         "XTD_TEST_RESULTS_DIR": "${sourceDir}/build/gcc/test-results"
       }
     },
@@ -50,11 +50,11 @@
       "name": "gcc-release",
       "displayName": "Linux - GCC - Release",
       "inherits": "linux-base",
-      "binaryDir": "${sourceDir}/build/gcc/obj/Release",
+      "binaryDir": "${sourceDir}/build/gcc/release/obj",
       "cacheVariables": {
         "CMAKE_CXX_COMPILER": "g++",
         "CMAKE_BUILD_TYPE": "Release",
-        "CMAKE_RUNTIME_OUTPUT_DIRECTORY": "${sourceDir}/build/gcc/bin/Release",
+        "CMAKE_RUNTIME_OUTPUT_DIRECTORY": "${sourceDir}/build/gcc/release/bin",
         "XTD_TEST_RESULTS_DIR": "${sourceDir}/build/gcc/test-results"
       }
     },
@@ -62,11 +62,11 @@
       "name": "clang-debug",
       "displayName": "Linux - Clang - Debug",
       "inherits": "linux-base",
-      "binaryDir": "${sourceDir}/build/clang/obj/Debug",
+      "binaryDir": "${sourceDir}/build/clang/debug/obj",
       "cacheVariables": {
         "CMAKE_CXX_COMPILER": "clang++",
         "CMAKE_BUILD_TYPE": "Debug",
-        "CMAKE_RUNTIME_OUTPUT_DIRECTORY": "${sourceDir}/build/clang/bin/Debug",
+        "CMAKE_RUNTIME_OUTPUT_DIRECTORY": "${sourceDir}/build/clang/debug/bin",
         "XTD_TEST_RESULTS_DIR": "${sourceDir}/build/clang/test-results"
       }
     },
@@ -74,11 +74,11 @@
       "name": "clang-release",
       "displayName": "Linux - Clang - Release",
       "inherits": "linux-base",
-      "binaryDir": "${sourceDir}/build/clang/obj/Release",
+      "binaryDir": "${sourceDir}/build/clang/release/obj",
       "cacheVariables": {
         "CMAKE_CXX_COMPILER": "clang++",
         "CMAKE_BUILD_TYPE": "Release",
-        "CMAKE_RUNTIME_OUTPUT_DIRECTORY": "${sourceDir}/build/clang/bin/Release",
+        "CMAKE_RUNTIME_OUTPUT_DIRECTORY": "${sourceDir}/build/clang/release/bin",
         "XTD_TEST_RESULTS_DIR": "${sourceDir}/build/clang/test-results"
       }
     },
@@ -138,10 +138,10 @@
       "name": "msvc-debug",
       "displayName": "Windows x64 - MSVC - Debug",
       "inherits": "windows-base",
-      "binaryDir": "${sourceDir}/build/msvc/obj/Debug",
+      "binaryDir": "${sourceDir}/build/msvc/debug/obj",
       "cacheVariables": {
         "CMAKE_BUILD_TYPE": "Debug",
-        "CMAKE_RUNTIME_OUTPUT_DIRECTORY": "${sourceDir}/build/msvc/bin/Debug",
+        "CMAKE_RUNTIME_OUTPUT_DIRECTORY": "${sourceDir}/build/msvc/debug/bin",
         "XTD_TEST_RESULTS_DIR": "${sourceDir}/build/msvc/test-results"
       }
     },
@@ -149,10 +149,10 @@
       "name": "msvc-release",
       "displayName": "Windows x64 - MSVC - Release",
       "inherits": "windows-base",
-      "binaryDir": "${sourceDir}/build/msvc/obj/Release",
+      "binaryDir": "${sourceDir}/build/msvc/release/obj",
       "cacheVariables": {
         "CMAKE_BUILD_TYPE": "Release",
-        "CMAKE_RUNTIME_OUTPUT_DIRECTORY": "${sourceDir}/build/msvc/bin/Release",
+        "CMAKE_RUNTIME_OUTPUT_DIRECTORY": "${sourceDir}/build/msvc/release/bin",
         "XTD_TEST_RESULTS_DIR": "${sourceDir}/build/msvc/test-results"
       }
     }

@@ -2,7 +2,7 @@
 <!-- All build output goes to build\VisualStudio\; nothing is written next to the sources. -->
 <Project xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
   <PropertyGroup>
-    <OutDir>$(XtdRoot)build\VisualStudio\bin\$(Configuration)\</OutDir>
-    <IntDir>$(XtdRoot)build\VisualStudio\obj\$(MSBuildProjectName)\$(Configuration)\</IntDir>
+    <OutDir>$(XtdRoot)build\VisualStudio\$(Configuration.ToLowerInvariant())\bin\</OutDir>
+    <IntDir>$(XtdRoot)build\VisualStudio\$(Configuration.ToLowerInvariant())\obj\$(MSBuildProjectName)\</IntDir>
   </PropertyGroup>
 </Project>

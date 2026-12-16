@@ -33,7 +33,7 @@ if(PROJECT_IS_TOP_LEVEL)
         set_property(CACHE CMAKE_BUILD_TYPE PROPERTY STRINGS Debug Release)
     endif()
 
-    # The presets choose build/<compiler>/bin/<Debug|Release>.
+    # The presets choose build/<compiler>/<debug|release>/bin.
     if(NOT CMAKE_RUNTIME_OUTPUT_DIRECTORY)
         set(CMAKE_RUNTIME_OUTPUT_DIRECTORY "${PROJECT_BINARY_DIR}/bin")
     endif()

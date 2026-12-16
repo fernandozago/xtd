@@ -50,10 +50,10 @@ The programs and intermediate files go to:
 
 | Built with | Programs | Intermediate files |
 |---|---|---|
-| `gcc-*`, `clang-*`, `msvc-*` | `build/<gcc\|clang\|msvc>/bin/<Debug\|Release>/` | `build/<gcc\|clang\|msvc>/obj/<Debug\|Release>/` |
+| `gcc-*`, `clang-*`, `msvc-*` | `build/<gcc\|clang\|msvc>/<debug\|release>/bin/` | `build/<gcc\|clang\|msvc>/<debug\|release>/obj/` |
 | `gcc-coverage-run`, `clang-coverage-run` | `build/<gcc\|clang>-coverage/` | The same folder |
 | `clang-tsan-run`, `clang-asan-run` | `build/clang-<tsan\|asan>/bin/` | `build/clang-<tsan\|asan>/` |
-| `xtd.slnx` | `build\VisualStudio\bin\<Debug\|Release>\` | `build\VisualStudio\obj\` |
+| `xtd.slnx` | `build\VisualStudio\<debug\|release>\bin\` | `build\VisualStudio\<debug\|release>\obj\` |
 
 To change an option or use a specific compiler version, configure and build yourself instead
 of using a workflow. Changing the compiler needs a fresh build folder:
@@ -92,9 +92,9 @@ To choose what runs, build and call the `tests` program directly. It accepts `--
 Catch2 option:
 
 ```bash
-build/gcc/bin/Release/tests --lib=channels
-build/gcc/bin/Release/tests --lib=channels,pipelines
-build/gcc/bin/Release/tests --lib=pipelines --durations yes
+build/gcc/release/bin/tests --lib=channels
+build/gcc/release/bin/tests --lib=channels,pipelines
+build/gcc/release/bin/tests --lib=pipelines --durations yes
 ```
 
 The suites are `channels`, `concurrent_cache`, `logging` and `pipelines`. Use either `--lib`
@@ -133,9 +133,9 @@ The `*-benchmarks-run` workflows build and run every benchmark in Release. To ch
 build and call the `benchmarks` program directly:
 
 ```bash
-build/gcc/bin/Release/benchmarks                             # every benchmark
-build/gcc/bin/Release/benchmarks --lib=channels,pipelines    # selected benchmarks
-build/gcc/bin/Release/benchmarks --list                      # names
+build/gcc/release/bin/benchmarks                             # every benchmark
+build/gcc/release/bin/benchmarks --lib=channels,pipelines    # selected benchmarks
+build/gcc/release/bin/benchmarks --list                      # names
 ```
 
 The results are printed on the screen and saved to
@@ -170,7 +170,7 @@ target_link_libraries(my_app PRIVATE xtd::xtd)
 ```
 
 For `find_package`, install first with
-`cmake --install build/gcc/obj/Release --prefix /opt/xtd` and set
+`cmake --install build/gcc/release/obj --prefix /opt/xtd` and set
 `CMAKE_PREFIX_PATH=/opt/xtd`.
 
 **Visual Studio**: import the property sheet in your `.vcxproj`. It sets the

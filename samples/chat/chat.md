@@ -8,10 +8,10 @@ Build the `chat` project (see [docs/building.md](../../docs/building.md)) and ru
 
 ```bash
 # Uses the default port (9090)
-build/gcc/bin/Release/chat
+build/gcc/release/bin/chat
 
-# Uses port 8080 (Windows: build\VisualStudio\bin\Release\chat.exe 8080)
-build/gcc/bin/Release/chat 8080
+# Uses port 8080 (Windows: build\VisualStudio\release\bin\chat.exe 8080)
+build/gcc/release/bin/chat 8080
 ```
 
 Press **Enter** in the server terminal to stop it.

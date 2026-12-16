@@ -188,15 +188,15 @@ Build everything first, then go to the folder of that build:
 
 | Built with | Programs |
 |---|---|
-| `gcc-release`, `gcc-debug` | `build/gcc/bin/Release`, `build/gcc/bin/Debug` |
-| `clang-release`, `clang-debug` | `build/clang/bin/Release`, `build/clang/bin/Debug` |
-| `msvc-release`, `msvc-debug` | `build\msvc\bin\Release`, `build\msvc\bin\Debug` |
-| `xtd.slnx` (Visual Studio) | `build\VisualStudio\bin\Release`, `build\VisualStudio\bin\Debug` |
+| `gcc-release`, `gcc-debug` | `build/gcc/release/bin`, `build/gcc/debug/bin` |
+| `clang-release`, `clang-debug` | `build/clang/release/bin`, `build/clang/debug/bin` |
+| `msvc-release`, `msvc-debug` | `build\msvc\release\bin`, `build\msvc\debug\bin` |
+| `xtd.slnx` (Visual Studio) | `build\VisualStudio\release\bin`, `build\VisualStudio\debug\bin` |
 
 For example, on Linux (on Windows, type `tests.exe` instead of `./tests`, and so on):
 
 ```bash
-cd build/gcc/bin/Release
+cd build/gcc/release/bin
 ```
 
 | Program | Run | What it does |
@@ -344,8 +344,8 @@ See [Commands](#commands) to run every benchmark. To run only some, build in Rel
 program directly:
 
 ```bash
-build/gcc/bin/Release/benchmarks --lib=channels              # one benchmark
-build/gcc/bin/Release/benchmarks --lib=channels,pipelines    # several benchmarks
+build/gcc/release/bin/benchmarks --lib=channels              # one benchmark
+build/gcc/release/bin/benchmarks --lib=channels,pipelines    # several benchmarks
 ```
 
 The results are printed on the screen and saved to `benchmarks/results/<gcc|clang|msvc>/<name>.md`,
@@ -364,8 +364,8 @@ suites, build and call the program directly:
 
 ```bash
 cmake --workflow gcc-release
-build/gcc/bin/Release/tests --lib=channels
-build/gcc/bin/Release/tests --lib=channels,pipelines
+build/gcc/release/bin/tests --lib=channels
+build/gcc/release/bin/tests --lib=channels,pipelines
 ```
 
 Available suites: `channels`, `concurrent_cache`, `logging`, `pipelines`. The exit code is non-zero when a test fails.
