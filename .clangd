@@ -1,5 +1,17 @@
-# clangd uses the compile commands exported by CMake (CMAKE_EXPORT_COMPILE_COMMANDS).
-# Configure the preset once, from the "x64 Native Tools Command Prompt for VS", so the
-# database exists:  cmake --workflow msvc-debug
+# Auto-completion and error checking in editors that use clangd (VS Code, Neovim, CLion...).
+# Visual Studio doesn't need this file.
+#
+# clangd reads compile_commands.json, which CMake writes when it configures a Debug build:
+#
+#   1. Run the command for your compiler once, and again after adding source files.
+#   2. Set CompilationDatabase below to its folder.
+#   3. Restart clangd (in VS Code: Ctrl+Shift+P > "clangd: Restart language server").
+#
+#   Compiler         Command                        CompilationDatabase
+#   Clang (Linux)    cmake --workflow clang-debug   build/clang/obj/Debug
+#   GCC   (Linux)    cmake --workflow gcc-debug     build/gcc/obj/Debug
+#   MSVC  (Windows)  cmake --workflow msvc-debug    build/msvc/obj/Debug
+#
+# On Windows, run it from the "x64 Native Tools Command Prompt for VS".
 CompileFlags:
   CompilationDatabase: build/msvc/obj/Debug

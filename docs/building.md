@@ -61,8 +61,9 @@ cmake --preset gcc-release -DCMAKE_CXX_COMPILER=g++-14
 cmake --build --preset gcc-release
 ```
 
-The `msvc-*` presets also write the `compile_commands.json` used by clangd; `.clangd` points to
-the one from `msvc-debug`.
+For auto-completion in editors that use clangd, such as VS Code, build a Debug version once. It
+writes the `compile_commands.json` that clangd reads. [`.clangd`](../.clangd) uses the one from
+`clang-debug`; for GCC or MSVC, change the folder in that file.
 
 ## Visual Studio
 
