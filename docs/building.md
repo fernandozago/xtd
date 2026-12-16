@@ -109,11 +109,9 @@ build/gcc/bin/Release/benchmarks --lib=channels,pipelines    # selected benchmar
 build/gcc/bin/Release/benchmarks --list                      # names
 ```
 
-The results are printed on the screen. To update a recorded one, save the output:
-
-```bash
-build/gcc/bin/Release/benchmarks --lib=channels | tee benchmarks/results/linux/channels.md
-```
+The results are printed on the screen and saved to
+`benchmarks/results/<linux|windows>/<name>.md`, replacing the previous ones. Debug
+builds only print them.
 
 ## Adding files
 

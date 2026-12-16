@@ -4,6 +4,7 @@
 #include <latch>
 #include <thread>
 #include <cassert>
+#include <iostream>
 #include <print>
 #include <xtd/channels.h>
 #include "utils/utils.h"
@@ -142,12 +143,12 @@ int run_channels_benchmark()
     // assert(output.is_open());
     // bench.render(ankerl::nanobench::templates::json(), output);
 
-    std::println();
-    std::println("| Total Items Enqueued | xtd::channel throughput");
-    std::println("|---------------------:|:-----------------------");
+    std::println(std::cout);
+    std::println(std::cout, "| Total Items Enqueued | xtd::channel throughput");
+    std::println(std::cout, "|---------------------:|:-----------------------");
     for (const std::string& result : results)
     {
-        std::println("{}", result);
+        std::println(std::cout, "{}", result);
     }
 
     return 0;

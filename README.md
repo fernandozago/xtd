@@ -307,7 +307,7 @@ Existing pipeline and memory-pool reports may include historical results for
 allocator choices that have since been removed. Re-run the benchmarks to update them.
 Results are stored per platform in `benchmarks/results/linux/` and `benchmarks/results/windows/`.
 
-Build in Release, then run the program. The results are printed on the screen:
+Build in Release, then run the program:
 
 ```bash
 build/gcc/bin/Release/benchmarks                             # every benchmark
@@ -315,11 +315,8 @@ build/gcc/bin/Release/benchmarks --lib=channels              # one benchmark
 build/gcc/bin/Release/benchmarks --lib=channels,pipelines    # several benchmarks
 ```
 
-To update a recorded result, save the output to its file:
-
-```bash
-build/gcc/bin/Release/benchmarks --lib=channels | tee benchmarks/results/linux/channels.md
-```
+The results are printed on the screen and saved to `benchmarks/results/<linux|windows>/<name>.md`,
+replacing the previous ones. Debug builds only print them.
 
 Available benchmarks: `channels`, `concurrent_cache`, `memory_pools`, `pipelines`.
 

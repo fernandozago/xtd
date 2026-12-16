@@ -5,6 +5,7 @@
 #include <format>
 #include <latch>
 #include <thread>
+#include <iostream>
 #include <print>
 #include <random>
 #include <xtd/pipelines.h>
@@ -153,11 +154,11 @@ int run_pipelines_benchmark()
     // assert(output.is_open());
     // bench.render(ankerl::nanobench::templates::json(), output);
 
-    std::println();
-    std::println("|   Total Transferred | xtd::pipeline throughput ");
-    std::println("|--------------------:|:-------------------------");
+    std::println(std::cout);
+    std::println(std::cout, "|   Total Transferred | xtd::pipeline throughput ");
+    std::println(std::cout, "|--------------------:|:-------------------------");
     for (const std::string& result : results) {
-        std::println("{}", result);
+        std::println(std::cout, "{}", result);
     }
 
     return 0;

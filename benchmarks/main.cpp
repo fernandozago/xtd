@@ -1,7 +1,14 @@
 #define ANKERL_NANOBENCH_IMPLEMENT
 #include <nanobench.h>
 
+#include <xtd/platform.h>
+
+#include <filesystem>
+#include <fstream>
 #include <iostream>
+#include <sstream>
+#include <streambuf>
+#include <string>
 #include <string_view>
 #include <vector>
 
@@ -28,7 +35,84 @@ namespace
 
     void usage()
     {
-        std::cout << "Usage: benchmarks [--lib=<name>[,<name>...]] [--list] [--help]\n";
+        std::cout << "Usage: benchmarks [--lib=<name>[,<name>...]] [--list] [--help]\n"
+                     "Release builds save each result to benchmarks/results/<linux|windows>/<name>.md\n";
+    }
+
+    // Forwards everything written to std::cout and keeps a copy of it.
+    class cout_recorder : public std::streambuf
+    {
+    public:
+        cout_recorder() : console_(std::cout.rdbuf(this)) {}
+        ~cout_recorder() override { std::cout.rdbuf(console_); }
+
+        cout_recorder(const cout_recorder&) = delete;
+        cout_recorder& operator=(const cout_recorder&) = delete;
+
+        std::string text() const { return copy_.str(); }
+
+    protected:
+        int_type overflow(int_type ch) override
+        {
+            if (traits_type::eq_int_type(ch, traits_type::eof())) return traits_type::not_eof(ch);
+            copy_.sputc(traits_type::to_char_type(ch));
+            return console_->sputc(traits_type::to_char_type(ch));
+        }
+
+        std::streamsize xsputn(const char* data, std::streamsize size) override
+        {
+            copy_.sputn(data, size);
+            return console_->sputn(data, size);
+        }
+
+        int sync() override { return console_->pubsync(); }
+
+    private:
+        std::streambuf* console_;
+        std::stringbuf copy_;
+    };
+
+    bool save_result(std::string_view name, const std::string& text)
+    {
+#ifdef XTD_PLATFORM_WINDOWS
+        constexpr auto platform = "windows";
+#else
+        constexpr auto platform = "linux";
+#endif
+        // Both builds compile with absolute paths, so this is the benchmarks/ source folder.
+        const auto directory = std::filesystem::path(__FILE__).parent_path() / "results" / platform;
+        const auto path = directory / (std::string(name) + ".md");
+
+        std::error_code ignored;
+        std::filesystem::create_directories(directory, ignored);
+
+        std::ofstream file(path, std::ios::trunc);
+        file << text;
+        file.close();
+        if (!file)
+        {
+            std::cerr << "Could not save " << path.string() << '\n';
+            return false;
+        }
+        std::cout << "\nSaved to " << path.string() << "\n\n";
+        return true;
+    }
+
+    int run_and_save(const benchmark_suite& suite)
+    {
+        std::string text;
+        {
+            const cout_recorder recorder;
+            if (const int result = suite.run(); result != 0) return result;
+            std::cout.flush();
+            text = recorder.text();
+        }
+#ifdef NDEBUG
+        return save_result(suite.name, text) ? 0 : 1;
+#else
+        std::cout << "\nNot saved: this is a Debug build, use Release for real results.\n\n";
+        return 0;
+#endif
     }
 }
 
@@ -92,7 +176,7 @@ int main(int argc, char* argv[])
     {
         if (list)
             std::cout << suite->name << '\n';
-        else if (const int result = suite->run(); result != 0)
+        else if (const int result = run_and_save(*suite); result != 0)
             return result;
     }
     return 0;

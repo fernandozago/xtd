@@ -57,13 +57,7 @@ jobs:
         id: benchmark
         if: always() && !cancelled()
         shell: pwsh
-        run: |
-          [Console]::OutputEncoding = [Text.Encoding]::UTF8
-          $benchmarks = '.\build\windows\bin\Release\benchmarks.exe'
-          foreach ($name in & $benchmarks --list) {
-            & $benchmarks "--lib=$name" | Tee-Object "benchmarks\results\windows\$name.md"
-            if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          }
+        run: .\build\windows\bin\Release\benchmarks.exe
 
       - name: Upload benchmark results
         if: always() && !cancelled() && steps.benchmark.outcome == 'success'
@@ -193,11 +187,7 @@ jobs:
         env:
           LANG: en_US.UTF-8
           LC_ALL: en_US.UTF-8
-        run: |
-          benchmarks=build/gcc/bin/Release/benchmarks
-          for name in $("$benchmarks" --list); do
-            "$benchmarks" "--lib=$name" | tee "benchmarks/results/linux/$name.md"
-          done
+        run: build/gcc/bin/Release/benchmarks
 
       - name: Upload benchmark results
         if: always() && !cancelled() && steps.benchmark.outcome == 'success'
